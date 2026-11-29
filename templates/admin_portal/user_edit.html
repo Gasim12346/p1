@@ -185,7 +185,7 @@
                         </div>
 
                         <div class="p-3 bg-light border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2 small">
-                            <span class="text-muted">التحكم الدقيق في كافة العمليات لـ 11 قسماً، مع التزامن التلقائي مع الدور المختار:</span>
+                            <span class="text-muted">التحكم الدقيق في كافة العمليات لـ {{ modules_permissions_catalog|length }} قسماً، مع التزامن التلقائي مع الدور المختار:</span>
                             <span class="badge bg-primary rounded-pill px-3 py-1" id="editMatrixCountBadge">0 / 0 ممنوحة</span>
                         </div>
 
@@ -560,6 +560,31 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function syncWindowsCheckboxesFromEditMatrix() {
+        const isChecked = (mod, act) => {
+            const el = document.getElementById(`editPermCheck_${mod}_${act}`);
+            return el ? el.checked : false;
+        };
+        if (manageEl) manageEl.checked = isChecked('users', 'permissions') || isChecked('settings', 'edit');
+        if (viewEl) viewEl.checked = isChecked('trainees', 'view') || isChecked('courses', 'view') || isChecked('sessions', 'view') || isChecked('grades', 'view') || isChecked('reports', 'view');
+        if (addEl) addEl.checked = isChecked('trainees', 'add') || isChecked('courses', 'add') || isChecked('sessions', 'add') || isChecked('sessions', 'enroll');
+        if (editEl) editEl.checked = isChecked('trainees', 'edit') || isChecked('courses', 'edit') || isChecked('sessions', 'edit');
+        if (delEl) delEl.checked = isChecked('trainees', 'delete') || isChecked('courses', 'delete') || isChecked('sessions', 'delete');
+        if (gradeEl) gradeEl.checked = isChecked('grades', 'entry');
+        if (approveEl) approveEl.checked = isChecked('grades', 'approve');
+    }
+
+    function setMatrixActionCheckboxes(pairs, val) {
+        pairs.forEach(([mod, act]) => {
+            const cb = document.getElementById(`editPermCheck_${mod}_${act}`);
+            if (cb) {
+                cb.checked = Boolean(val);
+                updateEditPermBox(cb);
+            }
+        });
+        refreshEditMatrixCounters();
+    }
+
     // تهيئة المصفوفة الأولية
     applyEditMatrixData(INITIAL_USER_MATRIX);
 
@@ -567,7 +592,42 @@ document.addEventListener('DOMContentLoaded', function() {
         cb.addEventListener('change', function() {
             updateEditPermBox(this);
             refreshEditMatrixCounters();
+            syncWindowsCheckboxesFromEditMatrix();
         });
+    });
+
+    if (viewEl) viewEl.addEventListener('change', function() {
+        setMatrixActionCheckboxes([
+            ['trainees', 'view'], ['trainees', 'export'], ['courses', 'view'], ['sessions', 'view'],
+            ['grades', 'view'], ['certificates', 'view'], ['movement_orders', 'view'],
+            ['reports', 'view'], ['reports', 'excel'], ['reports', 'print'], ['discipline', 'view']
+        ], this.checked);
+    });
+    if (addEl) addEl.addEventListener('change', function() {
+        setMatrixActionCheckboxes([['trainees', 'add'], ['courses', 'add'], ['sessions', 'add'], ['sessions', 'enroll']], this.checked);
+    });
+    if (editEl) editEl.addEventListener('change', function() {
+        setMatrixActionCheckboxes([['trainees', 'edit'], ['courses', 'edit'], ['sessions', 'edit']], this.checked);
+    });
+    if (delEl) delEl.addEventListener('change', function() {
+        setMatrixActionCheckboxes([['trainees', 'delete'], ['courses', 'delete'], ['sessions', 'delete'], ['discipline', 'delete']], this.checked);
+    });
+    if (gradeEl) gradeEl.addEventListener('change', function() {
+        setMatrixActionCheckboxes([['grades', 'entry']], this.checked);
+    });
+    if (approveEl) approveEl.addEventListener('change', function() {
+        setMatrixActionCheckboxes([['grades', 'approve']], this.checked);
+    });
+    if (manageEl) manageEl.addEventListener('change', function() {
+        if (this.checked) {
+            document.querySelectorAll('.edit-matrix-checkbox').forEach(cb => {
+                cb.checked = true;
+                updateEditPermBox(cb);
+            });
+            refreshEditMatrixCounters();
+        } else {
+            setMatrixActionCheckboxes([['users', 'permissions'], ['settings', 'edit']], false);
+        }
     });
 
     const btnEditSelectAll = document.getElementById('btnEditMatrixSelectAll');
@@ -578,6 +638,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 updateEditPermBox(cb);
             });
             refreshEditMatrixCounters();
+            syncWindowsCheckboxesFromEditMatrix();
         });
     }
 
@@ -589,6 +650,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 updateEditPermBox(cb);
             });
             refreshEditMatrixCounters();
+            syncWindowsCheckboxesFromEditMatrix();
         });
     }
 
@@ -597,6 +659,7 @@ document.addEventListener('DOMContentLoaded', function() {
         btnEditResetRole.addEventListener('click', function() {
             if (roleSelect && roleSelect.value && EDIT_ROLE_DEFAULTS[roleSelect.value]) {
                 applyEditMatrixData(EDIT_ROLE_DEFAULTS[roleSelect.value]);
+                syncWindowsCheckboxesFromEditMatrix();
             }
         });
     }

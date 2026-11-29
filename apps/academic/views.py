@@ -1,4 +1,5 @@
 import json
+import math
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, date, timedelta
 from functools import wraps
@@ -22,14 +23,14 @@ from apps.core.permissions import (
     is_admin_user, admin_access_required, admin_required,
     is_registrar_user, registrar_required,
     is_supervisor_user, is_instructor_user, get_user_instructor,
-    has_permission, check_institute_access
+    has_permission, check_perm, check_institute_access
 )
 from training.models import (
     Institute, Instructor, SessionSubjectInstructor,
     Trainee, TraineeCategory, CourseCategory, Course, Subject,
     CourseSession, CourseEnrollment, TraineeSubjectGrade, DisciplineInfraction,
     CertificateSettings, MovementOrderSettings, SystemSettings, UserProfile, UserRole,
-    has_trainee_passed_course,
+    has_trainee_passed_course, get_missing_prerequisite,
     ActivityLog, ActivityAction, ActivityCategory, log_activity
 )
 from training.forms import (
@@ -50,12 +51,27 @@ from apps.reports.reports import (
 from apps.core.services import initialize_new_institute
 
 
+def _build_prereq_courses_by_cat_json(queryset):
+    """تجميع الدورات المؤهلة للربط حسب معرف التصنيف بصيغة JSON"""
+    grouped = {}
+    for pc in queryset:
+        grouped.setdefault(str(pc.category_id), []).append({
+            'id': str(pc.id),
+            'name': pc.name,
+        })
+    return json.dumps(grouped, ensure_ascii=False)
+
+
 @login_required
 def courses_catalog_view(request):
     """دليل الدورات ومفرداتها والمواد"""
     if is_instructor_user(request.user) and not is_admin_user(request.user):
         messages.warning(request, 'حسابك مخصص لمعلم / هيئة التدريس، وصلاحياتك محصورة في صفحة رصد نتائج المواد المكلف بها فقط.')
         return redirect('training:results_center')
+
+    if not has_permission(request.user, 'courses', 'view'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض دليل الدورات والمواد.')
+        return redirect('training:home')
 
     categories = CourseCategory.objects.annotate(courses_count=Count('courses')).all()
     if request.institute:
@@ -70,14 +86,14 @@ def courses_catalog_view(request):
 
     courses = Course.objects.none()
     if selected_category:
-        courses = selected_category.courses.annotate(
+        courses = selected_category.courses.select_related('prerequisite', 'prerequisite__category').annotate(
             subjects_count=Count('subjects', filter=Q(subjects__session__isnull=True))
         ).all()
 
     course_id = request.GET.get('course_id')
     selected_course = None
     if course_id:
-        selected_course = Course.objects.filter(pk=course_id).first()
+        selected_course = Course.objects.select_related('prerequisite', 'prerequisite__category').filter(pk=course_id).first()
     if not selected_course and courses.exists():
         selected_course = courses.first()
 
@@ -86,21 +102,22 @@ def courses_catalog_view(request):
         subjects = selected_course.subjects.filter(session__isnull=True)
 
     if request.method == 'POST' and 'add_course' in request.POST:
-        if not is_registrar_user(request.user) or not has_permission(request.user, 'courses', 'add'):
-            messages.error(request, 'عفواً، إضافة دورة جديدة محصورة بمسجل البيانات أو من يملك صلاحية الإضافة.')
+        if not has_permission(request.user, 'courses', 'add'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية إضافة دورة جديدة.')
             return redirect(request.path)
 
-        course_form = CourseForm(request.POST)
+        course_form = CourseForm(request.POST, institute=request.institute)
         if course_form.is_valid():
             new_course = course_form.save(commit=False)
             if request.institute:
                 new_course.institute = request.institute
             new_course.save()
+            prereq_note = f" - مرتبطة بمتطلب: {new_course.prerequisite.name}" if new_course.prerequisite else ""
             log_activity(
                 request=request,
                 action_type=ActivityAction.CREATE,
                 action_category=ActivityCategory.COURSES,
-                description=f"إضافة دورة تدريبية جديدة: {new_course.name} (رمز: {new_course.course_number}) بمواظبة {new_course.attendance_max_grade}",
+                description=f"إضافة دورة تدريبية جديدة: {new_course.name} (رمز: {new_course.course_number}) بمواظبة {new_course.attendance_max_grade}{prereq_note}",
                 target_model="Course",
                 target_id=new_course.id
             )
@@ -112,11 +129,11 @@ def courses_catalog_view(request):
                     messages.error(request, error)
     else:
         initial_cat = selected_category if selected_category else None
-        course_form = CourseForm(initial={'category': initial_cat})
+        course_form = CourseForm(initial={'category': initial_cat}, institute=request.institute)
 
     if request.method == 'POST' and 'add_subject' in request.POST:
-        if not is_registrar_user(request.user) or not has_permission(request.user, 'courses', 'add'):
-            messages.error(request, 'عفواً، إضافة مادة دراسية جديدة محصورة بمسجل البيانات أو من يملك صلاحية الإضافة.')
+        if not has_permission(request.user, 'courses', 'add'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية إضافة مادة دراسية جديدة.')
             return redirect(request.path)
 
         target_course_id = request.POST.get('target_course_id')
@@ -154,11 +171,12 @@ def courses_catalog_view(request):
         'subjects': subjects,
         'course_form': course_form,
         'subject_form': subject_form,
+        'prereq_courses_by_cat_json': _build_prereq_courses_by_cat_json(course_form.fields['prerequisite'].queryset),
     }
     return render(request, 'training/courses_catalog.html', context)
 
 
-@registrar_required
+@check_perm('courses', 'edit')
 def course_edit_view(request, course_id):
     """تعديل دورة موجودة"""
     course = get_object_or_404(Course, pk=course_id)
@@ -167,7 +185,7 @@ def course_edit_view(request, course_id):
         raise PermissionDenied("إجراء محظور: حسابك لا يملك صلاحية تعديل الدورات في المنظومة.")
 
     if request.method == 'POST':
-        form = CourseForm(request.POST, instance=course)
+        form = CourseForm(request.POST, instance=course, institute=request.institute)
         if form.is_valid():
             form.save()
             log_activity(
@@ -183,15 +201,16 @@ def course_edit_view(request, course_id):
         else:
             messages.error(request, 'حدث خطأ في البيانات المدخلة.')
     else:
-        form = CourseForm(instance=course)
+        form = CourseForm(instance=course, institute=request.institute)
 
     return render(request, 'training/course_edit.html', {
         'form': form,
         'course': course,
+        'prereq_courses_by_cat_json': _build_prereq_courses_by_cat_json(form.fields['prerequisite'].queryset),
     })
 
 
-@registrar_required
+@check_perm('courses', 'delete')
 def course_delete_view(request, course_id):
     """حذف دورة مع حماية الانعقادات والشهادات التاريخية"""
     course = get_object_or_404(Course, pk=course_id)
@@ -235,7 +254,7 @@ def course_delete_view(request, course_id):
     })
 
 
-@registrar_required
+@check_perm('courses', 'edit')
 def subject_edit_view(request, subject_id):
     """تعديل مادة دراسية"""
     subject = get_object_or_404(Subject, pk=subject_id)
@@ -270,7 +289,7 @@ def subject_edit_view(request, subject_id):
     })
 
 
-@registrar_required
+@check_perm('courses', 'delete')
 def subject_delete_view(request, subject_id):
     """حذف مادة دراسية مع حماية درجات الدارسين المرصودة"""
     subject = get_object_or_404(Subject, pk=subject_id)
@@ -325,8 +344,12 @@ def course_sessions_view(request):
         messages.warning(request, 'حسابك مخصص لمعلم / هيئة التدريس، وصلاحياتك محصورة في صفحة رصد نتائج المواد المكلف بها فقط.')
         return redirect('training:results_center')
 
+    if not has_permission(request.user, 'sessions', 'view'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض الدورات المنعقدة.')
+        return redirect('training:home')
+
     from datetime import datetime
-    sessions = CourseSession.objects.select_related('course', 'course__category').prefetch_related('enrollments').all()
+    sessions = CourseSession.objects.select_related('course', 'course__category').prefetch_related('enrollments').exclude(status='completed')
     if request.institute:
         sessions = sessions.filter(Q(institute=request.institute) | Q(institute__isnull=True))
     categories = CourseCategory.objects.all()
@@ -458,10 +481,10 @@ def api_add_course_subject_view(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'message': 'طريقة الطلب غير مسموح بها.'}, status=405)
 
-    if not (is_registrar_user(request.user) or is_admin_user(request.user)):
+    if not (has_permission(request.user, 'courses', 'add') or has_permission(request.user, 'sessions', 'edit')):
         return JsonResponse({
             'success': False,
-            'message': 'عفواً، إضافة مواد دراسية جديدة محصورة بمسجل البيانات أو مدير النظام.'
+            'message': 'عفواً، حسابك لا يملك صلاحية إضافة مواد دراسية جديدة.'
         }, status=403)
 
     course_id = request.POST.get('course_id') or request.GET.get('course_id')
@@ -564,7 +587,7 @@ def api_add_course_subject_view(request):
     })
 
 
-@registrar_required
+@check_perm('sessions', 'add')
 def course_session_create_view(request):
     """
     إنشاء انعقاد دورة جديدة وربط الطلبة بالدورة:
@@ -575,7 +598,7 @@ def course_session_create_view(request):
     if not has_permission(request.user, 'sessions', 'add'):
         raise PermissionDenied("إجراء محظور: حسابك لا يملك صلاحية فتح انعقاد دورة جديدة في المنظومة.")
 
-    categories = CourseCategory.objects.prefetch_related('courses__subjects').all()
+    categories = CourseCategory.objects.prefetch_related('courses__subjects', 'courses__prerequisite').all()
     if request.institute:
         categories = categories.filter(Q(institute=request.institute) | Q(institute__isnull=True))
     trainees = Trainee.objects.all().order_by('category', 'name')
@@ -667,20 +690,29 @@ def course_session_create_view(request):
                     f'قيد فئة الدورة: تم تحديد الدورة لفئة ({cat_label}) فقط، بينما تم اختيار دارسين لا يتبعون هذه الفئة: {mismatch_str}. يرجى حصر الاختيار على الدارسين التابعين للفئة المحددة.'
                 )
             else:
-                # التحقق الصارم من قيد النجاح المسبق: منع إعادة تسجيل أي دارس أكمل نفس الدورة ونجح فيها
+                # التحقق الصارم من قيد النجاح المسبق وقيد المتطلب الأساسي (الدورة المرتبطة)
                 blocked_trainees = []
+                missing_prereq_trainees = []
                 for num in selected_trainee_nums:
                     t = Trainee.objects.filter(military_number=num).first()
                     if t:
                         prev_passed = has_trainee_passed_course(t, course)
                         if prev_passed:
                             blocked_trainees.append((t, prev_passed))
+                        elif get_missing_prerequisite(t, course):
+                            missing_prereq_trainees.append(t)
 
                 if blocked_trainees:
                     msg_list = "، ".join([f'"{bt[0].name}" (دفعة {bt[1].session.session_code} - تقدير {bt[1].grade_label})' for bt in blocked_trainees])
                     messages.error(
                         request,
                         f'تحذير صارم: لا يمكن إتمام تسجيل الدورة؛ نظراً لأن الدارس(ين): {msg_list} قد أكملوا دورة "{course.name}" واجتازوها بنجاح مسبقاً، ويمنع النظام تكرار دخول نفس الدورة مرة أخرى!'
+                    )
+                elif missing_prereq_trainees:
+                    msg_list = "، ".join([f'"{mt.name}" ({mt.military_number})' for mt in missing_prereq_trainees])
+                    messages.error(
+                        request,
+                        f'تحذير صارم: لا يمكن تسجيل الدارس(ين): {msg_list} في دورة "{course.name}"؛ لأنها مرتبطة بدورة "{course.prerequisite.name}" كمتطلب أساسي، ولم يسبق لهم دراستها والنجاح فيها!'
                     )
                 else:
                     supervisor = Instructor.objects.filter(military_number=supervisor_num).first() if supervisor_num else None
@@ -776,9 +808,10 @@ def course_session_create_view(request):
     nco_count = trainees.filter(category=TraineeCategory.NCO).count()
     civilian_count = trainees.filter(category=TraineeCategory.CIVILIAN).count()
 
-    # خريطة الدارسين والدورات التي اجتازوها بنجاح مسبقاً لمنع تكرار التسجيل
+    # خريطة الدارسين والدورات التي اجتازوها بنجاح مسبقاً لمنع تكرار التسجيل والتحقق من المتطلبات
     passed_enrollments = CourseEnrollment.objects.filter(
         is_graded=True,
+        is_dropped=False,
         percentage__gte=50.0
     ).exclude(grade_label__icontains='راسب').select_related('session', 'session__course')
 
@@ -793,6 +826,15 @@ def course_session_create_view(request):
             'grade': pe.grade_label,
             'pct': float(pe.percentage or 0.0)
         }
+
+    courses_prerequisites_map = {}
+    for cat in categories:
+        for c in cat.courses.all():
+            if c.prerequisite_id and c.prerequisite:
+                courses_prerequisites_map[str(c.id)] = {
+                    'id': str(c.prerequisite_id),
+                    'name': c.prerequisite.name,
+                }
 
     courses_subjects_map = {}
     for cat in categories:
@@ -829,10 +871,12 @@ def course_session_create_view(request):
         'today': timezone.localdate().strftime('%Y-%m-%d'),
         'courses_subjects_json': json.dumps(courses_subjects_map, ensure_ascii=False),
         'trainees_passed_json': json.dumps(trainees_passed_map, ensure_ascii=False),
+        'courses_prerequisites_json': json.dumps(courses_prerequisites_map, ensure_ascii=False),
         'courses_next_numbers_json': json.dumps(courses_next_numbers_map, ensure_ascii=False),
         'officer_count': officer_count,
         'nco_count': nco_count,
         'civilian_count': civilian_count,
+        'trainee_form': TraineeForm(),
     })
 
 
@@ -849,15 +893,19 @@ def course_session_manage_view(request, session_id):
         messages.warning(request, 'حسابك مخصص لمعلم / هيئة التدريس، وصلاحياتك محصورة في صفحة رصد نتائج المواد المكلف بها فقط.')
         return redirect('training:results_center')
 
-    session = get_object_or_404(CourseSession.objects.select_related('course', 'course__category', 'supervisor'), pk=session_id)
+    if not (has_permission(request.user, 'sessions', 'view') or has_permission(request.user, 'sessions', 'edit') or has_permission(request.user, 'sessions', 'enroll')):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض أو إدارة هذه الدورة المنعقدة.')
+        return redirect('training:home')
+
+    session = get_object_or_404(CourseSession.objects.select_related('course', 'course__category', 'course__prerequisite', 'supervisor'), pk=session_id)
     check_institute_access(request, session)
     enrollments = session.enrollments.select_related('trainee').all()
     instructors = Instructor.objects.filter(is_active=True).order_by('name')
 
     # تحديث مشرف الدورة ومعلمي المواد
     if request.method == 'POST' and 'update_session_teachers' in request.POST:
-        if not is_registrar_user(request.user):
-            messages.error(request, 'عفواً، تعديل المشرف والمعلمين محصور بمسجل البيانات أو مدير النظام.')
+        if not has_permission(request.user, 'sessions', 'edit'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل المشرف والمعلمين لهذه الدورة.')
             return redirect('training:course_session_manage', session_id=session.id)
         new_sup_num = request.POST.get('supervisor', '').strip()
         session.supervisor = Instructor.objects.filter(military_number=new_sup_num).first() if new_sup_num else None
@@ -878,8 +926,8 @@ def course_session_manage_view(request, session_id):
 
     # إزالة مادة من هذه الدورة المنعقدة بالتحديد
     if request.method == 'POST' and 'remove_session_subject_id' in request.POST:
-        if not is_registrar_user(request.user) and not is_admin_user(request.user):
-            messages.error(request, 'عفواً، إزالة المواد من الدورة محصورة بمسجل البيانات أو مدير النظام.')
+        if not has_permission(request.user, 'sessions', 'edit'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية إزالة المواد من الدورة.')
             return redirect('training:course_session_manage', session_id=session.id)
         
         target_sub_id = request.POST.get('remove_session_subject_id')
@@ -914,6 +962,9 @@ def course_session_manage_view(request, session_id):
 
     # تحديث الرتب والقوة والوحدات للدارسين المسجلين
     if request.method == 'POST' and 'update_enrollments' in request.POST:
+        if not (has_permission(request.user, 'sessions', 'edit') or has_permission(request.user, 'sessions', 'enroll')):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل بيانات الدارسين في الدورة.')
+            return redirect('training:course_session_manage', session_id=session.id)
         updated_count = 0
         STAFF_QUALIFIED_RANKS = ['رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول']
         for enrollment in enrollments:
@@ -970,6 +1021,9 @@ def course_session_manage_view(request, session_id):
 
     # إضافة دارسين إضافيين للدورة
     if request.method == 'POST' and 'add_extra_trainees' in request.POST:
+        if not has_permission(request.user, 'sessions', 'enroll'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية إلحاق دارسين جدد بالدورة.')
+            return redirect('training:course_session_manage', session_id=session.id)
         extra_nums = request.POST.getlist('extra_trainees')
         added = 0
         STAFF_QUALIFIED_RANKS = ['رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول']
@@ -982,6 +1036,15 @@ def course_session_manage_view(request, session_id):
                     messages.error(
                         request,
                         f'تحذير: لا يمكن إلحاق الدارس "{t.name}" ({t.military_number})؛ نظراً لأنه قد أكمل دورة "{session.course.name}" واجتازها بنجاح مسبقاً (دفعة: {prev_passed.session.session_code} - تقدير: {prev_passed.grade_label})!'
+                    )
+                    continue
+
+                # التحقق من استيفاء المتطلب الأساسي (الدورة المرتبطة)
+                missing_prereq = get_missing_prerequisite(t, session.course)
+                if missing_prereq:
+                    messages.error(
+                        request,
+                        f'تحذير: لا يمكن إلحاق الدارس "{t.name}" ({t.military_number}) بدورة "{session.course.name}"؛ لأنها مرتبطة بدورة "{missing_prereq.name}" ولم يسبق له دراستها والنجاح فيها!'
                     )
                     continue
 
@@ -1030,8 +1093,8 @@ def course_session_manage_view(request, session_id):
 
     # تسجيل دارس جديد وحفظه في قاعدة البيانات وإلحاقه بالدورة
     if request.method == 'POST' and 'register_and_enroll_new_trainee' in request.POST:
-        if not is_registrar_user(request.user):
-            messages.error(request, 'عفواً، تسجيل وإضافة دارس جديد محصورة بمسجل البيانات أو مدير النظام.')
+        if not (has_permission(request.user, 'trainees', 'add') and has_permission(request.user, 'sessions', 'enroll')):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية تسجيل وإلحاق دارس جديد.')
             return redirect('training:course_session_manage', session_id=session.id)
 
         trainee_form = TraineeForm(request.POST)
@@ -1075,26 +1138,33 @@ def course_session_manage_view(request, session_id):
                 )
 
                 if enroll_now:
-                    CourseEnrollment.objects.create(
-                        session=session,
-                        trainee=new_trainee,
-                        current_rank=new_rank,
-                        staff_status=new_staff,
-                        profession=new_prof,
-                        current_force=new_force or new_trainee.force,
-                        current_unit=new_unit or new_trainee.unit,
-                        movement_order_date=mov_date if mov_date else None,
-                        movement_order_file=mov_file if mov_file else None
-                    )
-                    log_activity(
-                        request=request,
-                        action_type=ActivityAction.CREATE,
-                        action_category=ActivityCategory.SESSIONS,
-                        description=f"إلحاق الدارس {new_trainee.name} بالدورة {session.session_code}",
-                        target_model="CourseEnrollment",
-                        target_id=str(session.id)
-                    )
-                    messages.success(request, f'تم تسجيل بيانات الدارس "{new_trainee.name}" في قاعدة البيانات وإلحاقه بالدورة بنجاح.')
+                    missing_prereq = get_missing_prerequisite(new_trainee, session.course)
+                    if missing_prereq:
+                        messages.warning(
+                            request,
+                            f'تم حفظ بيانات الدارس "{new_trainee.name}" في قاعدة البيانات بنجاح، ولكن تعذر إلحاقه بدورة "{session.course.name}" لأنها تشترط دراسة واجتياز دورة "{missing_prereq.name}" بنجاح أولاً.'
+                        )
+                    else:
+                        CourseEnrollment.objects.create(
+                            session=session,
+                            trainee=new_trainee,
+                            current_rank=new_rank,
+                            staff_status=new_staff,
+                            profession=new_prof,
+                            current_force=new_force or new_trainee.force,
+                            current_unit=new_unit or new_trainee.unit,
+                            movement_order_date=mov_date if mov_date else None,
+                            movement_order_file=mov_file if mov_file else None
+                        )
+                        log_activity(
+                            request=request,
+                            action_type=ActivityAction.CREATE,
+                            action_category=ActivityCategory.SESSIONS,
+                            description=f"إلحاق الدارس {new_trainee.name} بالدورة {session.session_code}",
+                            target_model="CourseEnrollment",
+                            target_id=str(session.id)
+                        )
+                        messages.success(request, f'تم تسجيل بيانات الدارس "{new_trainee.name}" في قاعدة البيانات وإلحاقه بالدورة بنجاح.')
                 else:
                     messages.success(request, f'تم حفظ بيانات الدارس "{new_trainee.name}" في قاعدة البيانات بنجاح.')
 
@@ -1107,8 +1177,8 @@ def course_session_manage_view(request, session_id):
 
     # معالجة قطع الدورة عن الدارس
     if request.method == 'POST' and ('drop_trainee' in request.POST or request.POST.get('action') == 'drop_trainee'):
-        if not is_registrar_user(request.user) and not is_admin_user(request.user):
-            messages.error(request, 'عفواً، قطع الدورة عن الدارس محصور بالمسجل أو مدير النظام.')
+        if not has_permission(request.user, 'sessions', 'enroll'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية قطع الدورة عن الدارس.')
             return redirect('training:course_session_manage', session_id=session.id)
         enrollment_id = request.POST.get('enrollment_id')
         enrollment = get_object_or_404(CourseEnrollment, pk=enrollment_id, session=session)
@@ -1130,8 +1200,8 @@ def course_session_manage_view(request, session_id):
 
     # معالجة إلغاء قطع الدورة (إعادة تفعيل الدارس في الدورة)
     if request.method == 'POST' and ('restore_trainee' in request.POST or request.POST.get('action') == 'restore_trainee'):
-        if not is_registrar_user(request.user) and not is_admin_user(request.user):
-            messages.error(request, 'عفواً، إعادة تفعيل الدارس محصورة بالمسجل أو مدير النظام.')
+        if not has_permission(request.user, 'sessions', 'enroll'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية إعادة تفعيل الدارس في الدورة.')
             return redirect('training:course_session_manage', session_id=session.id)
         enrollment_id = request.POST.get('enrollment_id')
         enrollment = get_object_or_404(CourseEnrollment, pk=enrollment_id, session=session)
@@ -1152,8 +1222,8 @@ def course_session_manage_view(request, session_id):
 
     # إزالة دارس من الدورة
     if request.method == 'POST' and 'remove_trainee_id' in request.POST:
-        if not is_admin_user(request.user):
-            messages.error(request, 'إجراء محظور: إزالة الدارسين من الدورات محصورة بمدير النظام (Admin) فقط.')
+        if not (is_admin_user(request.user) and has_permission(request.user, 'sessions', 'enroll')):
+            messages.error(request, 'إجراء محظور: إزالة الدارسين من الدورات محصورة بمدير النظام ومن يملك الصلاحية.')
             return redirect('training:course_session_manage', session_id=session.id)
         enrollment_id = request.POST.get('remove_trainee_id')
         enrollment = get_object_or_404(CourseEnrollment, pk=enrollment_id, session=session)
@@ -1179,6 +1249,7 @@ def course_session_manage_view(request, session_id):
     passed_for_session = CourseEnrollment.objects.filter(
         session__course=session.course,
         is_graded=True,
+        is_dropped=False,
         percentage__gte=50.0
     ).exclude(grade_label__icontains='راسب').select_related('session')
 
@@ -1189,6 +1260,21 @@ def course_session_manage_view(request, session_id):
         }
         for pe in passed_for_session
     }
+
+    # تحديد الدارسين الذين لم يستوفوا المتطلب الأساسي (الدورة المرتبطة)
+    missing_prereq_trainees_for_session = set()
+    if session.course.prerequisite_id:
+        passed_prereq_ids = set(
+            CourseEnrollment.objects.filter(
+                session__course_id=session.course.prerequisite_id,
+                is_graded=True,
+                is_dropped=False,
+                percentage__gte=50.0
+            ).exclude(grade_label__icontains='راسب').values_list('trainee_id', flat=True)
+        )
+        missing_prereq_trainees_for_session = set(
+            available_trainees.exclude(military_number__in=passed_prereq_ids).values_list('military_number', flat=True)
+        )
 
     instructors = Instructor.objects.filter(is_active=True).order_by('name')
     session_subject_instructors = list(session.subject_instructors.select_related('subject', 'instructor').all())
@@ -1207,13 +1293,14 @@ def course_session_manage_view(request, session_id):
         'instructors': instructors,
         'session_subject_instructors': session_subject_instructors,
         'passed_trainees_for_session': passed_trainees_for_session,
+        'missing_prereq_trainees_for_session': missing_prereq_trainees_for_session,
         'trainee_form': TraineeForm(),
         'is_registrar': is_registrar_user(request.user) or is_admin_user(request.user),
     }
     return render(request, 'training/course_session_manage.html', context)
 
 
-@registrar_required
+@check_perm('sessions', 'edit')
 def course_session_edit_view(request, session_id):
     """تعديل بيانات انعقاد الدورة (التواريخ، الحالة، الملاحظات)"""
     session = get_object_or_404(CourseSession, pk=session_id)
@@ -1246,7 +1333,7 @@ def course_session_edit_view(request, session_id):
     })
 
 
-@registrar_required
+@check_perm('sessions', 'delete')
 def course_session_delete_view(request, session_id):
     """حذف انعقاد دورة مع حماية تسجيلات ونتائج الدارسين"""
     session = get_object_or_404(CourseSession, pk=session_id)
@@ -1481,7 +1568,13 @@ def results_center_view(request):
     if request.institute:
         placement_orders_base = placement_orders_base.filter(Q(institute=request.institute) | Q(institute__isnull=True))
 
-    if is_instructor_user(request.user) and not is_admin_user(request.user):
+    if not (
+        has_permission(request.user, 'placement_exams', 'view') or
+        has_permission(request.user, 'placement_exams', 'grade') or
+        has_permission(request.user, 'placement_exams', 'approve')
+    ):
+        placement_orders_base = placement_orders_base.none()
+    elif is_instructor_user(request.user) and not is_admin_user(request.user):
         inst = get_user_instructor(request.user)
         if inst:
             placement_orders_base = placement_orders_base.filter(supervisor=inst)
@@ -1562,7 +1655,13 @@ def results_center_view(request):
     if request.institute:
         archive_placement_orders_base = archive_placement_orders_base.filter(Q(institute=request.institute) | Q(institute__isnull=True))
 
-    if is_instructor_user(request.user) and not is_admin_user(request.user):
+    if not (
+        has_permission(request.user, 'placement_exams', 'view') or
+        has_permission(request.user, 'placement_exams', 'grade') or
+        has_permission(request.user, 'placement_exams', 'approve')
+    ):
+        archive_placement_orders_base = archive_placement_orders_base.none()
+    elif is_instructor_user(request.user) and not is_admin_user(request.user):
         inst = get_user_instructor(request.user)
         if inst:
             archive_placement_orders_base = archive_placement_orders_base.filter(supervisor=inst)
@@ -1739,39 +1838,60 @@ def results_entry_view(request, session_id):
     is_sup = is_supervisor_user(request.user) or is_session_supervisor
     is_inst = is_instructor_user(request.user) and not is_admin
 
+    can_entry_grades = has_permission(request.user, 'grades', 'entry')
+    can_approve_perm = has_permission(request.user, 'grades', 'approve')
+    can_disc_add = has_permission(request.user, 'discipline', 'add')
+    user_profile = getattr(request.user, 'profile', None)
+    user_role = user_profile.role if user_profile else None
+
     # تحديد المواد المصرح للمستخدم برصد وتعديل درجاتها
     allowed_subject_ids = set()
     if is_admin:
-        # مدير النظام يملك صلاحية التحكم الكامل
-        allowed_subject_ids = {sub.id for sub in subjects}
-        can_edit_attendance = True
-        can_approve_results = True
+        # مدير النظام يملك صلاحية التحكم ما لم تُحجب عنه من مصفوفة الصلاحيات
+        allowed_subject_ids = {sub.id for sub in subjects} if can_entry_grades else set()
+        can_edit_attendance = can_entry_grades or can_disc_add
+        can_approve_results = can_approve_perm
     elif is_inst:
         if not user_inst:
             messages.error(request, 'عفواً، حسابك غير مرتبط بملف معلم معتمد في هيئة التدريس.')
             return redirect('training:results_center')
 
         # المواد التي كلف بتدريسها هذا المعلم فقط
-        allowed_subject_ids = set(
-            session.subject_instructors.filter(instructor=user_inst).values_list('subject_id', flat=True)
+        allowed_subject_ids = (
+            set(session.subject_instructors.filter(instructor=user_inst).values_list('subject_id', flat=True))
+            if can_entry_grades else set()
         )
         # إذا كان المعلم هو نفسه مشرف الدورة: يملك أيضاً صلاحية المواظبة والاعتماد
-        can_edit_attendance = is_session_supervisor
-        can_approve_results = is_session_supervisor
+        can_edit_attendance = is_session_supervisor or can_disc_add
+        can_approve_results = is_session_supervisor or can_approve_perm
 
         if not allowed_subject_ids and not is_session_supervisor:
             messages.error(request, 'عفواً، لست مكلفاً بتدريس أي مادة في هذه الدورة المنعقدة.')
             return redirect('training:results_center')
     elif is_sup:
         # مشرف الدورة: يرى مواد الدورة للعرض فقط (لا يعدل درجات مواد المعلمين)، ويرصد المواظبة ويعتمد النتيجة
-        allowed_subject_ids = set()  # المشرف لا يعدل درجات المواد
-        can_edit_attendance = True
-        can_approve_results = True
+        if user_role == UserRole.SUPERVISOR:
+            allowed_subject_ids = set()
+        elif user_inst and session.subject_instructors.filter(instructor=user_inst).exists():
+            allowed_subject_ids = (
+                set(session.subject_instructors.filter(instructor=user_inst).values_list('subject_id', flat=True))
+                if can_entry_grades else set()
+            )
+        else:
+            allowed_subject_ids = {sub.id for sub in subjects} if can_entry_grades else set()
+        can_edit_attendance = can_disc_add or is_session_supervisor or (user_role == UserRole.SUPERVISOR)
+        can_approve_results = can_approve_perm or is_session_supervisor
     else:
-        # مسجل بيانات
-        allowed_subject_ids = set()
-        can_edit_attendance = is_registrar_user(request.user)
-        can_approve_results = False
+        # مستخدم بصلاحيات مخصصة أو مسجل بيانات
+        if user_inst and session.subject_instructors.filter(instructor=user_inst).exists():
+            allowed_subject_ids = (
+                set(session.subject_instructors.filter(instructor=user_inst).values_list('subject_id', flat=True))
+                if can_entry_grades else set()
+            )
+        else:
+            allowed_subject_ids = {sub.id for sub in subjects} if can_entry_grades else set()
+        can_edit_attendance = can_disc_add or can_entry_grades or is_registrar_user(request.user)
+        can_approve_results = can_approve_perm or is_session_supervisor
 
     # معالجة حفظ ملحوظات الشهادة (متاحة في أي وقت حتى بعد اعتماد النتيجة وقفلها)
     if request.method == 'POST' and 'save_notes' in request.POST:
@@ -1884,8 +2004,8 @@ def results_entry_view(request, session_id):
                         try:
                             score = Decimal(grade_raw)
                             max_sub_grade = Decimal(str(sub.max_grade))
-                            if score <= Decimal('0.00'):
-                                validation_errors.append(f'درجة مادة "{sub.name}" للدارس "{en.trainee.name}" يجب أن تكون أكبر من صفر (يمنع إدخال الصفر أو القيم السالبة).')
+                            if score < Decimal('0.00'):
+                                validation_errors.append(f'درجة مادة "{sub.name}" للدارس "{en.trainee.name}" لا يمكن أن تكون أقل من صفر (يمنع إدخال القيم السالبة).')
                             elif score > max_sub_grade:
                                 validation_errors.append(f'درجة مادة "{sub.name}" للدارس "{en.trainee.name}" ({score}) تتجاوز الحد الأقصى للمادة ({sub.max_grade}).')
                         except (ValueError, InvalidOperation):
@@ -1964,6 +2084,16 @@ def results_entry_view(request, session_id):
                 redirect_url += f'?from={from_param}'
             return redirect(redirect_url)
 
+    is_locked = (session.status == 'completed')
+
+    # ضمان احتساب النتائج النهائية لأي دارس مكتمل الدرجات في الدورات المعتمدة والمقفلة
+    if is_locked and subjects:
+        for en in enrollments:
+            if not en.is_graded and en.attendance_score is not None:
+                en_grade_map = {g.subject_id: g.score for g in en.grades.all()}
+                if all(en_grade_map.get(s.id) is not None for s in subjects):
+                    en.calculate_results()
+
     # تجهيز بيانات درجات المواد لكل دارس بشكل مباشر ومتقن للعرض
     for en in enrollments:
         en_grades = {g.subject_id: g.score for g in en.grades.all()}
@@ -1985,8 +2115,6 @@ def results_entry_view(request, session_id):
                     en.attendance_score = float(posted_att)
                 except ValueError:
                     pass
-
-    is_locked = (session.status == 'completed')
 
     # فحص اكتمال رصد كافة درجات المواد والمواظبة
     subjects_total_max = sum(s.max_grade for s in subjects)
@@ -2049,9 +2177,12 @@ def session_discipline_attendance_view(request, session_id):
     user_inst = get_user_instructor(request.user)
     is_session_sup = bool(user_inst and session.supervisor_id == user_inst.military_number)
     is_sup = is_supervisor_user(request.user) or is_session_sup
+    is_locked = (session.status == 'completed')
 
-    can_edit = (is_adm or is_sup or is_reg) and (session.status != 'completed' or is_adm)
-    if not (is_adm or is_sup or is_reg or is_session_sup):
+    can_view_disc = is_adm or is_sup or is_reg or has_permission(request.user, 'discipline', 'view') or has_permission(request.user, 'discipline', 'add')
+    can_edit_disc = has_permission(request.user, 'discipline', 'add') or is_session_sup or is_reg
+    can_edit = (is_adm or can_edit_disc) and not is_locked
+    if not can_view_disc:
         messages.error(request, 'غير مصرح لك بالوصول لشاشة رصد الحضور والضبط لهذه الدورة.')
         return redirect('training:results_center')
 
@@ -2099,8 +2230,8 @@ def session_discipline_attendance_view(request, session_id):
     enrollments = session.enrollments.select_related('trainee').prefetch_related('discipline_infractions').all()
 
     if request.method == 'POST':
-        if not can_edit:
-            messages.error(request, 'نتائج هذه الدورة معتمدة ومقفلة أو ليس لديك صلاحية التعديل.')
+        if is_locked or not can_edit:
+            messages.error(request, 'إجراء محظور: نتائج هذه الدورة معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد درجات الحضور والضبط والسلوك للدورات المعتمدة.')
             return redirect('training:session_discipline_attendance', session_id=session.id)
 
         updated_count = 0
@@ -2114,7 +2245,13 @@ def session_discipline_attendance_view(request, session_id):
                 day_key = day_item[0]
                 day_name = day_item[1]
                 day_dt = day_item[3] if (len(day_item) > 3 and day_item[3]) else timezone.now().date()
-                status = request.POST.get(f'att_{en.id}_{day_key}', 'empty').strip()
+                status = request.POST.get(f'att_{en.id}_{day_key}', '').strip()
+                if not status or status == 'empty':
+                    weekday_abbr = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][day_dt.weekday()] if day_dt else None
+                    if weekday_abbr:
+                        status = request.POST.get(f'att_{en.id}_{weekday_abbr}', 'empty').strip()
+                if not status:
+                    status = 'empty'
                 if status == 'medical_rest':
                     DisciplineInfraction.objects.create(
                         enrollment=en,
@@ -2245,29 +2382,222 @@ def session_discipline_attendance_view(request, session_id):
     return render(request, 'training/session_discipline_attendance.html', context)
 
 
-@login_required
-
 
 @login_required
 def session_results_sheet_view(request, session_id):
-    """كشف النتيجة العام والمعتمد للدورة المنعقدة بالكامل للطباعة والتصدير"""
+    """كشف النتيجة العام والمعتمد للدورة المنعقدة بالكامل للطباعة والتصدير مطابق للقالب الرسمي 1:1"""
     session = get_object_or_404(
-        CourseSession.objects.select_related('course', 'course__category').prefetch_related('course__subjects'),
+        CourseSession.objects.select_related('course', 'course__category', 'institute').prefetch_related('course__subjects'),
         pk=session_id
     )
     check_institute_access(request, session)
     subjects = session.get_subjects()
-    enrollments = session.enrollments.filter(is_dropped=False).select_related('trainee').prefetch_related('grades').order_by('-total_score')
+    enrollments = list(session.enrollments.filter(is_dropped=False).select_related('trainee').prefetch_related('grades').order_by('-total_score', 'trainee__name'))
 
     grades_map = {}
     for en in enrollments:
         grades_map[en.id] = {g.subject_id: g.score for g in en.grades.all()}
 
+    # استرجاع إعدادات المعهد والترويسة الرسمية
+    institute = session.institute or getattr(request, 'institute', None) or Institute.objects.filter(is_active=True).first()
+    cert_settings = CertificateSettings.objects.filter(institute=institute).first() if institute else CertificateSettings.objects.first()
+    if not cert_settings:
+        cert_settings = CertificateSettings.objects.first()
+
+    dept_name = ''
+    if cert_settings and cert_settings.header_line_1:
+        dept_name = cert_settings.header_line_1.strip()
+    elif institute and institute.parent_unit:
+        dept_name = institute.parent_unit.strip()
+    else:
+        dept_name = 'إدارة نظم المعلومات والإحصاء'
+
+    institute_name = ''
+    if cert_settings and cert_settings.header_line_2:
+        institute_name = cert_settings.header_line_2.strip()
+    elif institute and institute.name:
+        institute_name = institute.name.strip()
+    else:
+        institute_name = 'معهد نظم المعلومات والإحصاء'
+
+    # توليد عنوان الدورة والنتيجة مطابقاً للنموذج العسكري
+    course_raw_name = (session.course.name if session.course else '').strip()
+    if course_raw_name.startswith('دورة'):
+        course_title_base = f"نتيجة {course_raw_name}"
+    else:
+        course_title_base = f"نتيجة دورة {course_raw_name}"
+    
+    code = (session.session_code or '').strip()
+    if code:
+        if 'رقم' in code or 'دفعة' in code or 'خاصة' in code:
+            course_full_title = f"{course_title_base} {code}"
+        else:
+            course_full_title = f"{course_title_base} رقم ({code})"
+    else:
+        course_full_title = course_title_base
+
+    # توليد نص الفترة الزمنية
+    start_str = session.start_date.strftime('%Y/%m/%d') if session.start_date else ''
+    end_str = session.end_date.strftime('%Y/%m/%d') if session.end_date else ''
+    if start_str and end_str:
+        period_text = f"في الفترة من {start_str}م وحتـى {end_str}م"
+    else:
+        period_text = ''
+
+    # حروف أبجد هوز لترقيم أعمدة الجدول (أ، ب، ج، د، هـ، و، ز، ح، ط، ي، ك، ل، م، ن...)
+    ABJAD_LIST = ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي', 'ك', 'ل', 'م', 'ن', 'س', 'ع', 'ف', 'ص', 'ق', 'ر', 'ش', 'ت', 'ث', 'خ', 'ذ', 'ض', 'ظ', 'غ']
+    def get_abjad(idx):
+        if idx < len(ABJAD_LIST):
+            return ABJAD_LIST[idx]
+        return f"({idx+1})"
+
+    col_letters = {
+        'index': get_abjad(0),       # (أ)
+        'mil_no': get_abjad(1),      # (ب)
+        'rank': get_abjad(2),        # (ج)
+        'name': get_abjad(3),        # (د)
+        'unit': get_abjad(4),        # (هـ)
+    }
+
+    subjects_with_letters = []
+    for s_idx, sub in enumerate(subjects):
+        letter = get_abjad(5 + s_idx)
+        subjects_with_letters.append({
+            'subject': sub,
+            'id': sub.id,
+            'name': sub.name,
+            'max_grade': sub.max_grade,
+            'letter': letter,
+        })
+
+    post_offset = 5 + len(subjects)
+    col_letters['attendance'] = get_abjad(post_offset)      # (ي)
+    col_letters['total'] = get_abjad(post_offset + 1)       # (ك)
+    col_letters['percentage'] = get_abjad(post_offset + 2)  # (ل)
+    col_letters['grade'] = get_abjad(post_offset + 3)       # (م)
+    col_letters['ranking'] = get_abjad(post_offset + 4)     # (ن)
+
+    # حساب الترتيب العسكري والصفوف
+    ORDINAL_ARABIC = {
+        1: 'الأول', 2: 'الثاني', 3: 'الثالث', 4: 'الرابع', 5: 'الخامس',
+        6: 'السادس', 7: 'السابع', 8: 'الثامن', 9: 'التاسع', 10: 'العاشر',
+    }
+
+    processed_rows = []
+    for idx, en in enumerate(enrollments):
+        serial = idx + 1
+        mil_num = en.trainee.military_number if en.trainee else ''
+        rank_val = en.current_rank or (en.trainee.rank if en.trainee else '')
+        name_val = en.trainee.name if en.trainee else ''
+        unit_val = en.current_unit or (en.trainee.unit if hasattr(en.trainee, 'unit') else '')
+
+        # الدرجات للمواد
+        sub_scores = []
+        for s in subjects:
+            sc = grades_map.get(en.id, {}).get(s.id)
+            sub_scores.append(sc)
+
+        att_score = en.attendance_score if en.is_graded else None
+        tot_score = en.total_score if en.is_graded else None
+        pct_val = en.percentage if en.is_graded else None
+
+        # حساب الترتيب مع المشترك (م)
+        if en.is_graded and en.total_score is not None:
+            score = en.total_score
+            higher_count = sum(1 for o in enrollments if (o.is_graded and o.total_score is not None and o.total_score > score))
+            actual_pos = higher_count + 1
+            is_subsequent_tie = any(o.total_score == score for o in enrollments[:idx] if (o.is_graded and o.total_score is not None))
+            if actual_pos <= 10:
+                base_title = ORDINAL_ARABIC.get(actual_pos, str(actual_pos))
+            else:
+                base_title = str(actual_pos)
+            rank_display = f"{base_title} م" if is_subsequent_tie else base_title
+        else:
+            rank_display = '-'
+
+        # حساب رمز التقدير (أ، ب، ج، د، راسب)
+        if en.is_graded and pct_val is not None:
+            if pct_val >= Decimal('85.00'):
+                grade_short = 'أ'
+            elif pct_val >= Decimal('75.00'):
+                grade_short = 'ب'
+            elif pct_val >= Decimal('65.00'):
+                grade_short = 'ج'
+            elif pct_val >= Decimal('50.00'):
+                grade_short = 'د'
+            else:
+                grade_short = 'راسب'
+        else:
+            grade_short = '-'
+
+        processed_rows.append({
+            'enrollment': en,
+            'serial': serial,
+            'military_number': mil_num,
+            'rank': rank_val,
+            'name': name_val,
+            'unit': unit_val,
+            'subject_scores': sub_scores,
+            'attendance_score': att_score,
+            'total_score': tot_score,
+            'percentage': pct_val,
+            'grade_short': grade_short,
+            'grade_full': en.grade_label,
+            'ranking': rank_display,
+            'is_graded': en.is_graded,
+        })
+
+    # التقسيم لصفحات (12 صف بكل ورقة A4 كالمعتمد في الصورة)
+    ROWS_PER_PAGE = 12
+    total_enrollments = len(processed_rows)
+    total_pages = max(1, math.ceil(total_enrollments / ROWS_PER_PAGE))
+    pages = []
+    for p_idx in range(total_pages):
+        start = p_idx * ROWS_PER_PAGE
+        end = start + ROWS_PER_PAGE
+        pages.append({
+            'page_number': p_idx + 1,
+            'total_pages': total_pages,
+            'is_first': (p_idx == 0),
+            'is_last': (p_idx == total_pages - 1),
+            'rows': processed_rows[start:end],
+        })
+
+    # تجهيز بيانات الجافاسكريبت JSON للتحكم التفاعلي بالصفحات والأرقام
+    trainees_js_data = []
+    for r in processed_rows:
+        trainees_js_data.append({
+            'serial': r['serial'],
+            'military_number': r['military_number'],
+            'rank': r['rank'],
+            'name': r['name'],
+            'unit': r['unit'],
+            'subject_scores': [float(sc) if sc is not None else None for sc in r['subject_scores']],
+            'attendance_score': float(r['attendance_score']) if r['attendance_score'] is not None else None,
+            'total_score': float(r['total_score']) if r['total_score'] is not None else None,
+            'percentage': float(r['percentage']) if r['percentage'] is not None else None,
+            'grade_short': r['grade_short'],
+            'grade_full': r['grade_full'],
+            'ranking': r['ranking'],
+            'is_graded': r['is_graded'],
+        })
+    trainees_json = json.dumps(trainees_js_data, ensure_ascii=False)
+
     return render(request, 'training/session_results_sheet.html', {
         'session': session,
         'subjects': subjects,
+        'subjects_with_letters': subjects_with_letters,
         'enrollments': enrollments,
         'grades_map': grades_map,
+        'dept_name': dept_name,
+        'institute_name': institute_name,
+        'course_full_title': course_full_title,
+        'period_text': period_text,
+        'col_letters': col_letters,
+        'pages': pages,
+        'total_enrollments': total_enrollments,
+        'cert_settings': cert_settings,
+        'trainees_json': trainees_json,
     })
 
 
@@ -2276,6 +2606,9 @@ def session_results_sheet_view(request, session_id):
 @admin_access_required
 def instructor_create_view(request):
     """إضافة معلم جديد للنظام من لوحة الأدمن"""
+    if not has_permission(request.user, 'instructors', 'add'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية إضافة معلم جديد.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=instructors")
     if request.method == 'POST':
         form = InstructorForm(request.POST)
         if form.is_valid():
@@ -2308,6 +2641,9 @@ def instructor_create_view(request):
 @admin_access_required
 def instructor_edit_view(request, military_number):
     """تعديل بيانات معلم"""
+    if not has_permission(request.user, 'instructors', 'edit'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل بيانات المعلمين.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=instructors")
     instructor = get_object_or_404(Instructor, military_number=military_number)
     check_institute_access(request, instructor)
     if request.method == 'POST':
@@ -2342,6 +2678,9 @@ def instructor_edit_view(request, military_number):
 @admin_access_required
 def instructor_delete_view(request, military_number):
     """حذف معلم من النظام مع حماية الدورات المسندة له"""
+    if not has_permission(request.user, 'instructors', 'delete'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية حذف المعلمين.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=instructors")
     instructor = get_object_or_404(Instructor, military_number=military_number)
     check_institute_access(request, instructor)
     has_sessions = instructor.supervised_sessions.exists()
@@ -2377,6 +2716,9 @@ def instructor_delete_view(request, military_number):
 @admin_access_required
 def category_create_view(request):
     """إضافة تصنيف دورات تدريبية جديد"""
+    if not has_permission(request.user, 'courses', 'add'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية إضافة تصنيفات الدورات.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=categories")
     if request.method == 'POST':
         form = CourseCategoryForm(request.POST)
         if form.is_valid():
@@ -2403,6 +2745,9 @@ def category_create_view(request):
 @admin_access_required
 def category_edit_view(request, category_id):
     """تعديل تصنيف دورة تدريبية"""
+    if not has_permission(request.user, 'courses', 'edit'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل تصنيفات الدورات.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=categories")
     category = get_object_or_404(CourseCategory, pk=category_id)
     check_institute_access(request, category)
     if request.method == 'POST':
@@ -2435,6 +2780,9 @@ def category_edit_view(request, category_id):
 @admin_access_required
 def category_delete_view(request, category_id):
     """حذف تصنيف دورات تدريبية (مع التحقق من عدم وجود دورات مرتبطة به)"""
+    if not has_permission(request.user, 'courses', 'delete'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية حذف تصنيفات الدورات.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=categories")
     category = get_object_or_404(CourseCategory, pk=category_id)
     check_institute_access(request, category)
     linked_courses_count = category.courses.count()
@@ -2486,10 +2834,11 @@ def api_get_discipline_infractions_view(request, enrollment_id):
     is_sup = is_supervisor_user(request.user) or is_session_sup
     is_reg = is_registrar_user(request.user)
     is_adm = is_admin_user(request.user)
-    can_edit = (is_adm or is_sup or is_reg) and (session.status != 'completed' or is_adm)
+    is_locked = (session.status == 'completed')
+    can_edit = (has_permission(request.user, 'discipline', 'add') or is_adm or is_sup or is_reg) and not is_locked
 
-    # إذا لم تكن هناك مخالفات مسجلة وكان الدارس غير مقطوع والدرجة 0 أو فارغة، تُهيأ للعظمى
-    if not enrollment.discipline_infractions.exists() and not enrollment.is_dropped:
+    # إذا لم تكن هناك مخالفات مسجلة وكان الدارس غير مقطوع والدرجة 0 أو فارغة، تُهيأ للعظمى (فقط إن لم تكن الدورة مقفلة ومعتمدة)
+    if not enrollment.discipline_infractions.exists() and not enrollment.is_dropped and not is_locked:
         if enrollment.attendance_score is None or enrollment.attendance_score == Decimal('0.00'):
             enrollment.attendance_score = session.attendance_max_grade or Decimal('10.00')
             enrollment.save(update_fields=['attendance_score'])
@@ -2563,15 +2912,13 @@ def api_add_discipline_infraction_view(request):
     session = enrollment.session
     user_inst = get_user_instructor(request.user)
     is_session_sup = bool(user_inst and session.supervisor_id == user_inst.military_number)
-    is_sup = is_supervisor_user(request.user) or is_session_sup
-    is_reg = is_registrar_user(request.user)
     is_adm = is_admin_user(request.user)
 
-    if not (is_adm or is_sup or is_reg):
+    if not (has_permission(request.user, 'discipline', 'add') or is_session_sup):
         return JsonResponse({'success': False, 'message': 'غير مصرح لك بتسجيل مخالفات الضبط والربط.'}, status=403)
 
-    if session.status == 'completed' and not is_adm:
-        return JsonResponse({'success': False, 'message': 'نتائج هذه الدورة معتمدة ومقفلة.'}, status=403)
+    if session.status == 'completed':
+        return JsonResponse({'success': False, 'message': 'إجراء محظور: نتائج هذه الدورة معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد درجات السلوك والمواظبة بعد اعتماد النتيجة.'}, status=403)
 
     if infraction_type not in DisciplineInfraction.POINTS_MAP:
         return JsonResponse({'success': False, 'message': 'نوع المخالفة المحدد غير صالح.'}, status=400)
@@ -2653,15 +3000,13 @@ def api_delete_discipline_infraction_view(request, infraction_id):
     session = enrollment.session
     user_inst = get_user_instructor(request.user)
     is_session_sup = bool(user_inst and session.supervisor_id == user_inst.military_number)
-    is_sup = is_supervisor_user(request.user) or is_session_sup
-    is_reg = is_registrar_user(request.user)
     is_adm = is_admin_user(request.user)
 
-    if not (is_adm or is_sup or is_reg):
+    if not (has_permission(request.user, 'discipline', 'delete') or is_session_sup):
         return JsonResponse({'success': False, 'message': 'غير مصرح لك بحذف مخالفات الضبط والربط.'}, status=403)
 
-    if session.status == 'completed' and not is_adm:
-        return JsonResponse({'success': False, 'message': 'نتائج هذه الدورة معتمدة ومقفلة.'}, status=403)
+    if session.status == 'completed':
+        return JsonResponse({'success': False, 'message': 'إجراء محظور: نتائج هذه الدورة معتمدة ومقفلة نهائياً، ولا يمكن حذف أو تعديل مخالفات السلوك والمواظبة بعد اعتماد النتيجة.'}, status=403)
 
     inf_type_display = infraction.get_infraction_type_display()
     infraction.delete()

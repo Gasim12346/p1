@@ -5,29 +5,6 @@
 
 {% block extra_css %}
 <style>
-    .admin-command-bar {
-        background: linear-gradient(135deg, #070c18 0%, #0f172a 100%);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 20px;
-        padding: 1.5rem 1.75rem;
-        color: #ffffff;
-        margin-bottom: 2rem;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
-        position: relative;
-        overflow: hidden;
-    }
-
-    .admin-command-bar::after {
-        content: '';
-        position: absolute;
-        top: -50px;
-        left: -50px;
-        width: 150px;
-        height: 150px;
-        background: radial-gradient(circle, rgba(37, 99, 235, 0.25) 0%, transparent 70%);
-        border-radius: 50%;
-        pointer-events: none;
-    }
 
     /* Admin Sidebar Styling */
     .admin-sidebar {
@@ -142,57 +119,7 @@
 {% block admin_content %}
 <div class="container-fluid p-0">
 
-    <!-- Top Admin Executive Command Bar -->
-    <div class="admin-command-bar">
-        <div class="row align-items-center gy-3">
-            <div class="col-lg-7">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="brand-badge-icon"
-                        style="width: 54px; height: 54px; font-size: 1.6rem; border-color: #fbbf24; background: linear-gradient(135deg, #1e3a8a, #2563eb);">
-                        <i class="bi bi-shield-lock-fill text-warning"></i>
-                    </div>
-                    <div>
-                        <div class="d-flex align-items-center gap-2">
-                            <h4 class="fw-bold mb-0 text-white">بوابة القيادة والأدمن العليا</h4>
-                            <span class="badge bg-warning text-dark fw-bold rounded-pill px-3 py-1">منطقة محمية</span>
-                        </div>
-                        <p class="text-white-50 small mb-0 mt-1">
-                            مرحباً بك <strong class="text-white">{{ user.get_full_name|default:user.username }}</strong>
-                            • الصلاحية: <span
-                                class="badge bg-primary bg-opacity-25 text-white border border-primary border-opacity-50">{{ user.profile.get_role_display|default:"مدير نظام عام" }}</span>
-                        </p>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-5 text-lg-end d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
-                <a href="{% url 'training:home' %}"
-                    class="btn btn-outline-light rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2">
-                    <i class="bi bi-mortarboard-fill text-warning"></i>
-                    <span>بوابة التدريب والدارسين</span>
-                </a>
-                <a href="{% url 'training:placement_exams_list' %}"
-                    class="btn btn-outline-light rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2"
-                    title="منظومة الامتحانات الخاصة (امتحانات تحديد المستوى)">
-                    <i class="bi bi-clipboard2-check-fill text-warning"></i>
-                    <span>امتحانات خاصة</span>
-                </a>
-                <a href="{% url 'training:admin_report_print' %}" target="_blank"
-                    class="btn btn-primary rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2 shadow-sm"
-                    style="background: linear-gradient(135deg, #2563eb, #1d4ed8); border: none;">
-                    <i class="bi bi-printer-fill"></i>
-                    <span>طباعة التقرير الشامل</span>
-                </a>
-                <a href="{% url 'training:admin_logout' %}"
-                    class="btn btn-danger rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-1 shadow-sm text-white"
-                    style="background: linear-gradient(135deg, #dc2626, #b91c1c); border: 1px solid #ef4444; color: #ffffff !important;"
-                    title="تسجيل الخروج من لوحة الأدمن">
-                    <i class="bi bi-power text-white"></i>
-                    <span class="text-white">خروج</span>
-                </a>
-            </div>
-        </div>
-    </div>
+    <!-- Top Admin Executive Command Bar removed -->
 
     <!-- 2-Columns Layout: [Sidebar (سايد بار قوائم الأدمن)] + [Main Content Area] -->
     <div class="row g-4">
@@ -288,6 +215,15 @@
                                     id="activityLogsSidebarBadge">{{ activity_logs_total }}</span>
                             </button>
 
+                            <!-- 9. النسخ الاحتياطي والاستعادة الشاملة -->
+                            <button class="nav-link" id="tab-backups" data-bs-toggle="pill"
+                                data-bs-target="#pane-backups" type="button" role="tab">
+                                <i class="bi bi-database-fill-gear icon-tab" style="color: #0ea5e9 !important;"></i>
+                                <span class="tab-title">النسخ الاحتياطي والاستعادة</span>
+                                <span class="badge bg-info bg-opacity-15 text-primary rounded-pill ms-auto count-badge"
+                                    id="backupsSidebarBadge">{{ backups_total|default:0 }}</span>
+                            </button>
+
                         </div>
                     </div>
                 </div>
@@ -304,7 +240,7 @@
                         <a href="{% url 'training:placement_exams_list' %}"
                             class="btn btn-outline-warning btn-sm rounded-3 text-start d-flex align-items-center gap-2">
                             <i class="bi bi-clipboard2-check-fill text-warning"></i>
-                            <span>منظومة الامتحانات الخاصة</span>
+                            <span>امتحانات تحديد المستوى</span>
                         </a>
                         <a href="{% url 'training:admin_report_print' %}" target="_blank"
                             class="btn btn-outline-secondary btn-sm rounded-3 text-start d-flex align-items-center gap-2">
@@ -501,6 +437,7 @@
                                     </a>
                                     <button type="button"
                                         class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm"
+                                        {% if not user_perms.users.add %}style="display:none;"{% endif %}
                                         data-bs-toggle="modal" data-bs-target="#addUserModal">
                                         <i class="bi bi-person-plus-fill me-1"></i> إضافة مستخدم جديد
                                     </button>
@@ -949,7 +886,7 @@
                                         <h4 class="fw-bold mb-1 text-white">مصفوفة الأذونات والصلاحيات الديناميكية
                                             المتقدمة</h4>
                                         <p class="text-white-50 mb-0 small">نظام التحكم الدقيق بالوصول والصلاحيات
-                                            (Granular RBAC) لـ 11 قسماً رئيسياً و 40+ إجراءً تشغيلياً مع التزامن الفوري
+                                            (Granular RBAC) لـ {{ modules_permissions_catalog|length }} قسماً رئيسياً و 50+ إجراءً تشغيلياً مع التزامن الفوري
                                         </p>
                                     </div>
                                 </div>
@@ -1052,7 +989,7 @@
                             <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
                                 <div class="card-body p-3 text-center">
                                     <div class="text-muted small fw-bold mb-1">الأقسام المدعومة</div>
-                                    <div class="fs-4 fw-bold text-dark">11 قسماً</div>
+                                    <div class="fs-4 fw-bold text-dark">{{ modules_permissions_catalog|length }} قسماً</div>
                                     <span
                                         class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill small mt-1">تغطية
                                         تشغيلية كاملة</span>
@@ -1200,10 +1137,12 @@
                                     سجل هيئة التعليم والمعلمين
                                 </h5>
                             </div>
+                            {% if user_perms.instructors.add %}
                             <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm"
                                 data-bs-toggle="modal" data-bs-target="#addInstructorModal">
                                 <i class="bi bi-person-plus-fill me-1"></i> إضافة معلم جديد
                             </button>
+                            {% endif %}
                         </div>
 
                         <div class="table-responsive">
@@ -1284,18 +1223,22 @@
                                         </td>
                                         <td class="text-center">
                                             <div class="d-inline-flex gap-1">
+                                                {% if user_perms.instructors.edit %}
                                                 <a href="{% url 'training:instructor_edit' inst.military_number %}"
                                                     class="btn btn-sm btn-outline-primary rounded-circle"
                                                     style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
                                                     title="تعديل بيانات المعلم">
                                                     <i class="bi bi-pencil-fill"></i>
                                                 </a>
+                                                {% endif %}
+                                                {% if user_perms.instructors.delete %}
                                                 <a href="{% url 'training:instructor_delete' inst.military_number %}"
                                                     class="btn btn-sm btn-outline-danger rounded-circle"
                                                     style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
                                                     title="حذف المعلم">
                                                     <i class="bi bi-trash-fill"></i>
                                                 </a>
+                                                {% endif %}
                                             </div>
                                         </td>
                                     </tr>
@@ -1325,10 +1268,12 @@
                                     تصنيفات الدورات التدريبية
                                 </h5>
                             </div>
+                            {% if user_perms.courses.add %}
                             <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold"
                                 data-bs-toggle="modal" data-bs-target="#addCategoryModal">
                                 <i class="bi bi-plus-lg me-1"></i> إضافة تصنيف جديد
                             </button>
+                            {% endif %}
                         </div>
                         <div class="table-responsive">
                             <table class="table table-hover table-custom align-middle mb-0">
@@ -1355,18 +1300,22 @@
                                         </td>
                                         <td class="text-center">
                                             <div class="d-inline-flex gap-1">
+                                                {% if user_perms.courses.edit %}
                                                 <a href="{% url 'training:category_edit' cat.id %}"
                                                     class="btn btn-sm btn-outline-primary rounded-circle"
                                                     style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
                                                     title="تعديل">
                                                     <i class="bi bi-pencil-fill"></i>
                                                 </a>
+                                                {% endif %}
+                                                {% if user_perms.courses.delete %}
                                                 <a href="{% url 'training:category_delete' cat.id %}"
                                                     class="btn btn-sm btn-outline-danger rounded-circle"
                                                     style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
                                                     title="حذف">
                                                     <i class="bi bi-trash-fill"></i>
                                                 </a>
+                                                {% endif %}
                                             </div>
                                         </td>
                                     </tr>
@@ -3407,7 +3356,10 @@
                                                             style="font-weight: bold; padding: 1.5px 0;">تاريخ
                                                             القيام :
                                                         </td>
-                                                        <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;11&nbsp;&nbsp;/&nbsp;2026م
+                                                        <td>
+                                                            <span style="display: inline-flex; direction: ltr; align-items: center; font-family: inherit;">
+                                                                <span>2026</span><span>&nbsp;/&nbsp;</span><span style="display: inline-block; width: 30px;"></span><span>/&nbsp;</span><span style="display: inline-block; width: 30px;"></span>
+                                                            </span>
                                                         </td>
                                                     </tr>
                                                     <tr>
@@ -4118,6 +4070,550 @@
     </div>
 </div>
 </div> <!-- Close pane-activity-log -->
+
+<!-- ========================================================
+     PANE 9: منظومة النسخ الاحتياطي والاستعادة الشاملة
+     ======================================================== -->
+<div class="tab-pane fade" id="pane-backups" role="tabpanel">
+
+    <!-- شريط الإجراءات والترويسة -->
+    <div class="card border-0 shadow-sm rounded-4 mb-4 bg-white overflow-hidden">
+        <div class="card-body p-4">
+            <div class="row align-items-center gy-3">
+                <div class="col-lg-7">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle d-flex align-items-center justify-content-center shadow-sm text-white"
+                            style="width: 54px; height: 54px; background: linear-gradient(135deg, #0284c7, #0369a1); font-size: 1.5rem; flex-shrink: 0;">
+                            <i class="bi bi-database-fill-gear"></i>
+                        </div>
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <h4 class="fw-bold text-dark mb-0">منظومة النسخ الاحتياطي والاستعادة الشاملة</h4>
+                                <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25 rounded-pill px-3 py-1">PostgreSQL Engine</span>
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1">
+                                    <i class="bi bi-shield-check me-1"></i>حماية التراجع الآلي
+                                </span>
+                            </div>
+                            <p class="text-muted small mb-0 mt-1">
+                                إدارة وتوليد نسخ احتياطية كاملة ومضغوطة لقاعدة البيانات، الاستعادة الآمنة مع التراجع التلقائي، والجدولة والتصدير المخصص.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-5 text-lg-end d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
+                    <!-- زر إنشاء نسخة احتياطية فورية -->
+                    <button type="button" class="btn btn-primary rounded-pill px-4 py-2 fw-bold d-inline-flex align-items-center gap-2 shadow-sm"
+                        id="btnTriggerManualBackup" style="background: linear-gradient(135deg, #0284c7, #0369a1); border: none;">
+                        <span class="spinner-border spinner-border-sm d-none" id="manualBackupSpinner" role="status" aria-hidden="true"></span>
+                        <i class="bi bi-cloud-arrow-up-fill" id="manualBackupIcon"></i>
+                        <span id="manualBackupText">إنشاء نسخة احتياطية الآن</span>
+                    </button>
+
+                    <!-- زر رفع واستعادة من ملف خارجي -->
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2"
+                        data-bs-toggle="modal" data-bs-target="#uploadRestoreModal">
+                        <i class="bi bi-box-arrow-in-down text-primary"></i>
+                        <span>استعادة من ملف خارجي</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- صندوق التنبيهات والرسائل الفورية للتفاعل -->
+    <div id="backupFeedbackAlert" class="alert d-none rounded-4 shadow-sm mb-4" role="alert">
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi fs-5" id="backupFeedbackIcon"></i>
+            <div id="backupFeedbackMessage" class="fw-bold"></div>
+        </div>
+    </div>
+
+    <!-- بطاقات المؤشرات وحالة وسيط التخزين والجدولة (KPI Cards) -->
+    <div class="row g-3 mb-4">
+        <!-- وسيط التخزين -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold">وسيط التخزين النشط</span>
+                    <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill">
+                        <i class="bi bi-cloud-check me-1"></i>جاهز للسحابة
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-1">{{ backup_stats.provider_name_ar|default:"التخزين المحلي" }}</h5>
+                <div class="text-muted small text-truncate" title="{{ backup_stats.storage_directory }}">
+                    <i class="bi bi-folder2-open text-warning me-1"></i>المجلد: <code>backups/</code>
+                </div>
+                <div class="mt-2 pt-2 border-top text-muted small d-flex justify-content-between">
+                    <span>المساحة الحرة:</span>
+                    <strong class="text-success">{{ backup_stats.free_disk_space_formatted|default:"متوفر" }}</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- إجمالي النسخ -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold">إجمالي النسخ المحفوظة</span>
+                    <div class="rounded-circle bg-info bg-opacity-10 text-info d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                        <i class="bi bi-archive-fill"></i>
+                    </div>
+                </div>
+                <h3 class="fw-bold text-dark mb-1" id="kpiTotalBackupsCount">{{ backups_total|default:0 }}</h3>
+                <div class="text-muted small">
+                    الحجم الإجمالي: <strong class="text-primary" id="kpiTotalBackupsSize">{{ backup_stats.total_size_formatted|default:"0 بايت" }}</strong>
+                </div>
+                <div class="mt-2 pt-2 border-top text-muted small d-flex justify-content-between">
+                    <span>صيغة الأرشيف:</span>
+                    <span class="badge bg-secondary bg-opacity-10 text-secondary">ZIP + JSON Meta</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- الجدولة التلقائية -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold">الجدولة التلقائية الذكية</span>
+                    {% if backup_schedule.is_enabled %}
+                        <span class="badge bg-success bg-opacity-10 text-success rounded-pill">
+                            <span class="live-dot" style="width:7px; height:7px; margin-left:4px;"></span>نشطة
+                        </span>
+                    {% else %}
+                        <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill">معطلة</span>
+                    {% endif %}
+                </div>
+                <h5 class="fw-bold text-dark mb-1">
+                    {% if backup_schedule.frequency == 'weekly' %}أسبوعياً (كل 7 أيام){% else %}يومياً (كل 24 ساعة){% endif %}
+                </h5>
+                <div class="text-muted small">
+                    القادمة: <strong class="text-dark">{{ backup_schedule.next_backup_formatted|default:"قيد الفحص" }}</strong>
+                </div>
+                <div class="mt-2 pt-2 border-top text-muted small d-flex justify-content-between">
+                    <span>سياسة الاحتفاظ:</span>
+                    <strong class="text-primary">آخر {{ backup_schedule.retention_count|default:7 }} نسخ</strong>
+                </div>
+            </div>
+        </div>
+
+        <!-- أمان البيانات والتراجع -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 bg-white">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <span class="text-muted small fw-bold">بروتوكول الأمان والتراجع</span>
+                    <div class="rounded-circle bg-success bg-opacity-10 text-success d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                        <i class="bi bi-shield-check"></i>
+                    </div>
+                </div>
+                <h6 class="fw-bold text-success mb-1">نسخة أمان مؤقتة إلزامية</h6>
+                <div class="text-muted small">
+                    توليد نسخة أمان تلقائياً قبل أي استبدال مع التراجع الفوري (Rollback) عند أي خطأ.
+                </div>
+                <div class="mt-2 pt-2 border-top text-muted small d-flex justify-content-between">
+                    <span>مطابقة المخطط:</span>
+                    <span class="badge bg-success bg-opacity-10 text-success">تكامل تام (SHA-256)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- قسم الإعدادات والتصدير المخصص (2 أعمدة متجاورة) -->
+    <div class="row g-4 mb-4">
+        <!-- 1. بطاقة إعدادات النسخ التلقائي والجدولة الذكية -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+                <div class="card-header bg-white py-3 px-4 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-clock-history text-primary fs-5"></i>
+                        <h5 class="fw-bold mb-0 text-dark">إعدادات النسخ التلقائي والجدولة (Local-First)</h5>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <form id="backupScheduleSettingsForm" method="POST" action="{% url 'training:admin_backup_settings' %}">
+                        {% csrf_token %}
+                        <div class="form-check form-switch mb-3 p-0 d-flex align-items-center justify-content-between">
+                            <label class="form-check-label fw-bold text-dark cursor-pointer" for="autoBackupToggle">
+                                تفعيل الجدولة التلقائية الذكية
+                                <div class="text-muted small fw-normal">يتحقق النظام عند التشغيل ودورياً في الخلفية ويجري النسخ عند الموعد.</div>
+                            </label>
+                            <input class="form-check-input ms-0" type="checkbox" role="switch" id="autoBackupToggle" name="is_enabled"
+                                style="width: 2.8em; height: 1.4em;" {% if backup_schedule.is_enabled %}checked{% endif %}>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-6">
+                                <label class="form-label fw-bold text-dark small">معدل التكرار (Frequency)</label>
+                                <select class="form-select rounded-3" name="frequency" id="autoBackupFrequency">
+                                    <option value="daily" {% if backup_schedule.frequency == 'daily' %}selected{% endif %}>يومياً (كل 24 ساعة)</option>
+                                    <option value="weekly" {% if backup_schedule.frequency == 'weekly' %}selected{% endif %}>أسبوعياً (كل 7 أيام)</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label fw-bold text-dark small">حد الاحتفاظ بالنسخ (Retention)</label>
+                                <select class="form-select rounded-3" name="retention_count" id="autoBackupRetention">
+                                    <option value="7" {% if backup_schedule.retention_count == 7 %}selected{% endif %}>الاحتفاظ بآخر 7 نسخ (مستحسن)</option>
+                                    <option value="14" {% if backup_schedule.retention_count == 14 %}selected{% endif %}>الاحتفاظ بآخر 14 نسخة</option>
+                                    <option value="30" {% if backup_schedule.retention_count == 30 %}selected{% endif %}>الاحتفاظ بآخر 30 نسخة</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="p-3 rounded-3 bg-light border border-light-subtle mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">آخر نسخة تلقائية تمت:</span>
+                                <strong class="text-dark">{{ backup_schedule.last_backup_time|default:"لا توجد حتى الآن" }}</strong>
+                            </div>
+                            <div class="d-flex justify-content-between small">
+                                <span class="text-muted">موعد النسخة التلقائية القادمة:</span>
+                                <strong class="text-primary">{{ backup_schedule.next_backup_formatted|default:"عند حلول الموعد" }}</strong>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" id="btnSaveScheduleSettings">
+                                <i class="bi bi-check2-circle me-1"></i> حفظ إعدادات الجدولة
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. قسم التصدير المخصص (Custom Table Export) -->
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm rounded-4 h-100 bg-white">
+                <div class="card-header bg-white py-3 px-4 border-bottom">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi bi-file-earmark-arrow-down-fill text-success fs-5"></i>
+                        <h5 class="fw-bold mb-0 text-dark">التصدير المخصص لبيانات الجداول (Custom Export)</h5>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <p class="text-muted small mb-3">
+                        يمكنك اختيار أي جدول محدد من قاعدة البيانات وتصديره فوراً بصيغة ملف إكسل (CSV متوافق 100% مع اللغة العربية عبر UTF-8 BOM) أو ملف مهيكل JSON.
+                    </p>
+
+                    <form id="customTableExportForm" method="GET" action="{% url 'training:admin_backup_table_export' %}">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-dark small" for="exportTableSelect">اختر الجدول المطلوب تصديره:</label>
+                            <select class="form-select rounded-3 py-2" id="exportTableSelect" name="table" required>
+                                {% for t in exportable_tables %}
+                                    <option value="{{ t.table_name }}">{{ t.label_ar }} ({{ t.row_count }} سجل) — [{{ t.table_name }}]</option>
+                                {% empty %}
+                                    <option value="training_trainee">سجل وبيانات الدارسين (training_trainee)</option>
+                                    <option value="training_course">الدورات والمناهج (training_course)</option>
+                                    <option value="training_coursesession">انعقادات الدورات (training_coursesession)</option>
+                                    <option value="training_courseenrollment">تسجيل الدارسين والدرجات (training_courseenrollment)</option>
+                                    <option value="training_instructor">هيئة التعليم والمعلمون (training_instructor)</option>
+                                    <option value="training_activitylog">سجل النشاط والعمليات (training_activitylog)</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <input type="hidden" name="format" id="exportFormatInput" value="csv">
+
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-bold d-inline-flex align-items-center gap-2 shadow-sm flex-grow-1 justify-content-center"
+                                onclick="submitCustomExport('csv')">
+                                <i class="bi bi-file-earmark-spreadsheet-fill"></i>
+                                <span>تصدير ملف CSV (Excel)</span>
+                            </button>
+
+                            <button type="button" class="btn btn-outline-warning rounded-pill px-4 py-2 fw-bold d-inline-flex align-items-center gap-2 shadow-sm flex-grow-1 justify-content-center text-dark"
+                                onclick="submitCustomExport('json')">
+                                <i class="bi bi-filetype-json text-warning"></i>
+                                <span>تصدير ملف JSON</span>
+                            </button>
+                        </div>
+                    </form>
+                    <div class="mt-3 text-muted small">
+                        <i class="bi bi-info-circle text-primary me-1"></i>يتم تصدير النصوص بالترميز العالمي UTF-8 المباشر لتفادي أي تشويه أو حروف غريبة عند الفتح.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. جدول سجل النسخ الاحتياطية (Backup History) -->
+    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+        <div class="card-header bg-white py-3 px-4 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-journal-text text-primary fs-5"></i>
+                <h5 class="fw-bold mb-0 text-dark">سجل النسخ الاحتياطية المتوفرة (Backup History)</h5>
+                <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2" id="backupsTableCountBadge">
+                    {{ backups|length }} نسخة
+                </span>
+            </div>
+
+            <!-- حقل البحث الفوري والفلترة -->
+            <div class="d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="max-width: 280px;">
+                    <span class="input-group-text bg-light border-end-0 rounded-start-pill"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control bg-light border-start-0 rounded-end-pill" id="backupSearchInput" placeholder="بحث بالاسم أو التاريخ...">
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="backupsHistoryTable">
+                <thead class="table-light text-muted small text-nowrap">
+                    <tr>
+                        <th class="ps-4">اسم ملف النسخة الأرشيفي</th>
+                        <th>التاريخ والوقت</th>
+                        <th>الحجم</th>
+                        <th>نوع النسخة</th>
+                        <th>المخطط والجداول</th>
+                        <th>المُنشئ</th>
+                        <th class="text-center pe-4" style="min-width: 180px;">الإجراءات والعمليات</th>
+                    </tr>
+                </thead>
+                <tbody id="backupsTableBody">
+                    {% for b in backups %}
+                    <tr class="backup-row" data-filename="{{ b.filename }}" data-type="{{ b.backup_type }}">
+                        <td class="ps-4">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="rounded-3 p-2 bg-light text-primary border">
+                                    <i class="bi bi-file-earmark-zip-fill fs-5"></i>
+                                </div>
+                                <div>
+                                    <strong class="text-dark d-block text-break font-monospace small">{{ b.filename }}</strong>
+                                    {% if b.checksum_sha256 %}
+                                        <small class="text-muted font-monospace" style="font-size: 0.68rem;" title="SHA-256 Checksum">
+                                            SHA: {{ b.checksum_sha256|slice:":16" }}...
+                                        </small>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-nowrap small text-muted">
+                            <i class="bi bi-calendar3 me-1"></i>{{ b.created_at }}
+                        </td>
+                        <td class="text-nowrap">
+                            <span class="badge bg-light text-dark border font-monospace">{{ b.size_formatted }}</span>
+                        </td>
+                        <td>
+                            {% if b.backup_type == 'automatic' %}
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1">
+                                    <i class="bi bi-arrow-repeat me-1"></i>تلقائية مجدولة
+                                </span>
+                            {% elif b.backup_type == 'safety' %}
+                                <span class="badge bg-warning bg-opacity-15 text-dark border border-warning border-opacity-50 rounded-pill px-2 py-1">
+                                    <i class="bi bi-shield-lock-fill me-1"></i>أمان مؤقتة
+                                </span>
+                            {% else %}
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2 py-1">
+                                    <i class="bi bi-person-fill me-1"></i>يدوية
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-muted">
+                            {% if b.total_tables %}
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary">{{ b.total_tables }} جدول</span>
+                            {% endif %}
+                            <small class="d-block text-truncate" style="max-width: 140px;" title="{{ b.schema_version }}">{{ b.schema_version }}</small>
+                        </td>
+                        <td class="small text-muted text-nowrap">
+                            {{ b.created_by|default:"مدير النظام" }}
+                        </td>
+                        <td class="text-center pe-4 text-nowrap">
+                            <div class="d-inline-flex gap-1">
+                                <!-- زر التنزيل -->
+                                <a href="{% url 'training:admin_backup_download' b.filename %}"
+                                    class="btn btn-sm btn-outline-primary rounded-circle"
+                                    style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
+                                    title="تنزيل ملف النسخة الاحتياطية إلى جهازك">
+                                    <i class="bi bi-download"></i>
+                                </a>
+
+                                <!-- زر الاستعادة -->
+                                <button type="button"
+                                    class="btn btn-sm btn-outline-warning text-dark rounded-circle btn-open-restore-modal"
+                                    style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
+                                    data-filename="{{ b.filename }}"
+                                    data-date="{{ b.created_at }}"
+                                    data-size="{{ b.size_formatted }}"
+                                    data-tables="{{ b.total_tables|default:'كامل المخطط' }}"
+                                    title="استعادة قاعدة البيانات من هذه النسخة">
+                                    <i class="bi bi-arrow-counterclockwise text-dark"></i>
+                                </button>
+
+                                <!-- زر الحذف -->
+                                <button type="button"
+                                    class="btn btn-sm btn-outline-danger rounded-circle btn-open-delete-modal"
+                                    style="width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;"
+                                    data-filename="{{ b.filename }}"
+                                    title="حذف هذه النسخة من وسيط التخزين">
+                                    <i class="bi bi-trash-fill"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr id="emptyBackupsRow">
+                        <td colspan="7" class="text-center py-5">
+                            <div class="py-4">
+                                <div class="rounded-circle bg-light text-muted d-inline-flex align-items-center justify-content-center mb-3" style="width: 72px; height: 72px;">
+                                    <i class="bi bi-database-exclamation fs-1 text-secondary"></i>
+                                </div>
+                                <h5 class="fw-bold text-dark">لا توجد نسخ احتياطية محفوظة حالياً</h5>
+                                <p class="text-muted small mb-3">اضغط على زر "إنشاء نسخة احتياطية الآن" لتوليد أول نسخة احتياطية آمنة لقاعدة بياناتك.</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card-footer bg-white py-3 px-4 border-top d-flex justify-content-between align-items-center flex-wrap gap-2 text-muted small">
+            <div>
+                يتم حفظ النسخ بتنسيق أرشيف مضغوط يضم ملف SQL وملف الوصف التعريفي <code>metadata.json</code>.
+            </div>
+            <div>
+                <i class="bi bi-info-circle text-primary me-1"></i>الاستعادة تقوم آلياً بإنشاء نسخة أمان تراجعية لحماية بياناتك من أي طارئ.
+            </div>
+        </div>
+    </div>
+
+</div> <!-- Close pane-backups -->
+
+<!-- ========================================================
+     MODALS: نوافذ حوار النسخ والاستعادة والحذف
+     ======================================================== -->
+
+<!-- نافذة تأكيد الاستعادة مع التحذير الأمني الصريح -->
+<div class="modal fade" id="restoreConfirmModal" tabindex="-1" aria-labelledby="restoreConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-danger text-white p-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                    <h5 class="modal-title fw-bold" id="restoreConfirmModalLabel">تأكيد استعادة قاعدة البيانات</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="restoreBackupForm" method="POST" action="{% url 'training:admin_backup_restore' %}">
+                {% csrf_token %}
+                <input type="hidden" name="filename" id="restoreTargetFilename" value="">
+                <div class="modal-body p-4">
+                    <div class="alert alert-danger border-danger d-flex align-items-start gap-3 rounded-3 mb-3">
+                        <i class="bi bi-shield-slash-fill fs-3 text-danger flex-shrink-0"></i>
+                        <div class="small">
+                            <strong class="d-block mb-1 fs-6">تحذير حرج: سيتم استبدال البيانات الحالية!</strong>
+                            إن عملية الاستعادة ستستبدل بيانات قاعدة البيانات الحالية بالكامل بالبيانات الموجودة في النسخة المحددة.
+                        </div>
+                    </div>
+
+                    <!-- طمأنة الأمان المؤقت -->
+                    <div class="alert alert-success border-success d-flex align-items-start gap-2 rounded-3 mb-3 small">
+                        <i class="bi bi-shield-check fs-4 text-success flex-shrink-0"></i>
+                        <div>
+                            <strong>حماية التراجع التلقائي (Automatic Rollback):</strong>
+                            سيقوم النظام تلقائياً بإنشاء "نسخة أمان مؤقتة" قبل بدء الاستبدال. في حال حدوث أي خطأ أو انقطاع، سيتراجع النظام فوراً ويعيد بياناتك الحالية كما كانت.
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 border">
+                        <div class="small text-muted mb-1">ملف النسخة المحددة:</div>
+                        <strong class="text-dark font-monospace d-block text-break" id="modalRestoreFilenameText">-</strong>
+                        <hr class="my-2">
+                        <div class="d-flex justify-content-between small">
+                            <span class="text-muted">تاريخ النسخة:</span>
+                            <span class="text-dark fw-bold" id="modalRestoreDateText">-</span>
+                        </div>
+                        <div class="d-flex justify-content-between small mt-1">
+                            <span class="text-muted">الحجم الإجمالي:</span>
+                            <span class="text-dark fw-bold" id="modalRestoreSizeText">-</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3 px-4">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-2 shadow-sm" id="btnExecuteRestore">
+                        <span class="spinner-border spinner-border-sm d-none" id="restoreActionSpinner" role="status"></span>
+                        <i class="bi bi-arrow-counterclockwise" id="restoreActionIcon"></i>
+                        <span>تأكيد وبدء الاستعادة</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- نافذة رفع ملف خارجي واستعادته -->
+<div class="modal fade" id="uploadRestoreModal" tabindex="-1" aria-labelledby="uploadRestoreModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white p-3 px-4" style="background: linear-gradient(135deg, #0284c7, #0369a1) !important;">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-box-arrow-in-down fs-5"></i>
+                    <h5 class="modal-title fw-bold" id="uploadRestoreModalLabel">استعادة قاعدة البيانات من ملف خارجي</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="uploadRestoreForm" method="POST" action="{% url 'training:admin_backup_restore' %}" enctype="multipart/form-data">
+                {% csrf_token %}
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">
+                        اختر ملف نسخة احتياطية تم تنزيله مسبقاً بصيغة <code>.zip</code> (المولدة من النظام) أو ملف استعلامات <code>.sql</code>:
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark small" for="externalBackupFileInput">ملف النسخة الاحتياطية:</label>
+                        <input type="file" class="form-control rounded-3 py-2" id="externalBackupFileInput" name="backup_file" accept=".zip,.sql" required>
+                    </div>
+
+                    <div class="alert alert-warning border-warning d-flex align-items-start gap-2 rounded-3 small">
+                        <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
+                        <div>
+                            <strong>تنبيه الأمان:</strong>
+                            سيتم إنشاء نسخة أمان مؤقتة قبل تطبيق هذا الملف لضمان القدرة على التراجع في حال كان الملف غير متوافق.
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3 px-4">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold d-inline-flex align-items-center gap-2 shadow-sm" id="btnExecuteUploadRestore">
+                        <span class="spinner-border spinner-border-sm d-none" id="uploadRestoreSpinner" role="status"></span>
+                        <i class="bi bi-cloud-arrow-up-fill" id="uploadRestoreIcon"></i>
+                        <span>رفع واستعادة الآن</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- نافذة تأكيد حذف نسخة احتياطية -->
+<div class="modal fade" id="deleteBackupModal" tabindex="-1" aria-labelledby="deleteBackupModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-danger text-white p-3 px-4">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-trash3-fill fs-5"></i>
+                    <h5 class="modal-title fw-bold" id="deleteBackupModalLabel">تأكيد حذف النسخة الاحتياطية</h5>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="deleteBackupForm" method="POST" action="">
+                {% csrf_token %}
+                <div class="modal-body p-4">
+                    <p class="text-dark mb-2">هل أنت متأكد من رغبتك في حذف ملف النسخة الاحتياطية التالي نهائياً من وسيط التخزين؟</p>
+                    <div class="p-3 bg-light rounded-3 border">
+                        <strong class="text-danger font-monospace d-block text-break" id="modalDeleteFilenameText">-</strong>
+                    </div>
+                    <small class="text-muted d-block mt-2">لا يمكن التراجع عن هذا الإجراء بعد الحذف.</small>
+                </div>
+                <div class="modal-footer bg-light p-3 px-4">
+                    <button type="button" class="btn btn-secondary rounded-pill px-4 fw-bold" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold shadow-sm">تأكيد الحذف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 
 </div> <!-- Close adminCommandTabsContent -->
 
@@ -6101,7 +6597,7 @@ window.switchCertPreview = function (type) {
         declaration_margin_top: 10,
         declaration_align: 'center',
         traveler_sig_position: 'declaration',
-        traveler_sig_align: 'left',
+        traveler_sig_align: 'right',
         traveler_sig_size: 14,
         traveler_sig_margin_top: 4,
         signatures_margin_top: 16,
@@ -7058,6 +7554,186 @@ window.switchCertPreview = function (type) {
                     });
                     if (countBadge) {
                         countBadge.textContent = `${visibleCount} مستخدم معروض`;
+                    }
+                });
+            }
+
+            // ========================================================
+            // وحدة التحكم بمنظومة النسخ الاحتياطي والاستعادة (Backup Controller)
+            // ========================================================
+            window.submitCustomExport = function (format) {
+                const form = document.getElementById('customTableExportForm');
+                const formatInput = document.getElementById('exportFormatInput');
+                if (form && formatInput) {
+                    formatInput.value = format;
+                    form.submit();
+                }
+            };
+
+            // نافذة تأكيد الاستعادة وملء بيانات النسخة
+            document.querySelectorAll('.btn-open-restore-modal').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const filename = this.getAttribute('data-filename') || '';
+                    const date = this.getAttribute('data-date') || '-';
+                    const size = this.getAttribute('data-size') || '-';
+
+                    const targetInput = document.getElementById('restoreTargetFilename');
+                    const textFile = document.getElementById('modalRestoreFilenameText');
+                    const textDate = document.getElementById('modalRestoreDateText');
+                    const textSize = document.getElementById('modalRestoreSizeText');
+
+                    if (targetInput) targetInput.value = filename;
+                    if (textFile) textFile.textContent = filename;
+                    if (textDate) textDate.textContent = date;
+                    if (textSize) textSize.textContent = size;
+
+                    const modalEl = document.getElementById('restoreConfirmModal');
+                    if (modalEl) {
+                        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                        modal.show();
+                    }
+                });
+            });
+
+            // نافذة تأكيد الحذف
+            document.querySelectorAll('.btn-open-delete-modal').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const filename = this.getAttribute('data-filename') || '';
+                    const form = document.getElementById('deleteBackupForm');
+                    const textFile = document.getElementById('modalDeleteFilenameText');
+
+                    if (textFile) textFile.textContent = filename;
+                    if (form) {
+                        form.action = "{% url 'training:admin_backup_delete' 'PLACEHOLDER' %}".replace('PLACEHOLDER', encodeURIComponent(filename));
+                    }
+
+                    const modalEl = document.getElementById('deleteBackupModal');
+                    if (modalEl) {
+                        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                        modal.show();
+                    }
+                });
+            });
+
+            // زر إنشاء نسخة احتياطية فورية (AJAX مع سبينر وتغذية راجعة)
+            const btnManual = document.getElementById('btnTriggerManualBackup');
+            const manualSpinner = document.getElementById('manualBackupSpinner');
+            const manualIcon = document.getElementById('manualBackupIcon');
+            const manualText = document.getElementById('manualBackupText');
+            const feedbackAlert = document.getElementById('backupFeedbackAlert');
+            const feedbackMsg = document.getElementById('backupFeedbackMessage');
+            const feedbackIcon = document.getElementById('backupFeedbackIcon');
+
+            function showBackupFeedback(type, message) {
+                if (!feedbackAlert || !feedbackMsg) return;
+                feedbackAlert.className = `alert alert-${type} rounded-4 shadow-sm mb-4 d-flex align-items-center gap-2`;
+                if (feedbackIcon) {
+                    feedbackIcon.className = type === 'success' ? 'bi bi-check-circle-fill text-success fs-5' : 'bi bi-exclamation-triangle-fill text-danger fs-5';
+                }
+                feedbackMsg.textContent = message;
+                feedbackAlert.classList.remove('d-none');
+                feedbackAlert.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+
+            if (btnManual) {
+                btnManual.addEventListener('click', function () {
+                    if (btnManual.disabled) return;
+
+                    btnManual.disabled = true;
+                    if (manualSpinner) manualSpinner.classList.remove('d-none');
+                    if (manualIcon) manualIcon.classList.add('d-none');
+                    if (manualText) manualText.textContent = 'جاري توليد النسخة وضغطها...';
+
+                    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
+
+                    fetch("{% url 'training:admin_backup_create' %}", {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': csrfToken,
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        }
+                    })
+                    .then(response => response.json().then(data => ({ status: response.status, body: data })))
+                    .then(res => {
+                        if (res.status === 200 && res.body.success) {
+                            showBackupFeedback('success', res.body.message || 'تم إنشاء النسخة الاحتياطية بنجاح!');
+                            // تحديث الصفحة بعد ثانية لإظهار النسخة في الجدول
+                            setTimeout(() => {
+                                window.location.hash = '#pane-backups';
+                                window.location.reload();
+                            }, 1200);
+                        } else {
+                            const err = (res.body && res.body.error) ? res.body.error : 'فشل إنشاء النسخة الاحتياطية.';
+                            showBackupFeedback('danger', err);
+                            btnManual.disabled = false;
+                            if (manualSpinner) manualSpinner.classList.add('d-none');
+                            if (manualIcon) manualIcon.classList.remove('d-none');
+                            if (manualText) manualText.textContent = 'إنشاء نسخة احتياطية الآن';
+                        }
+                    })
+                    .catch(err => {
+                        showBackupFeedback('danger', 'حدث خطأ في الاتصال بالسيرفر أثناء إنشاء النسخة.');
+                        btnManual.disabled = false;
+                        if (manualSpinner) manualSpinner.classList.add('d-none');
+                        if (manualIcon) manualIcon.classList.remove('d-none');
+                        if (manualText) manualText.textContent = 'إنشاء نسخة احتياطية الآن';
+                    });
+                });
+            }
+
+            // تفعيل مؤشرات التحميل عند تأكيد الاستعادة
+            const restoreForm = document.getElementById('restoreBackupForm');
+            if (restoreForm) {
+                restoreForm.addEventListener('submit', function () {
+                    const btn = document.getElementById('btnExecuteRestore');
+                    const sp = document.getElementById('restoreActionSpinner');
+                    const ic = document.getElementById('restoreActionIcon');
+                    if (btn) {
+                        btn.disabled = true;
+                        if (sp) sp.classList.remove('d-none');
+                        if (ic) ic.classList.add('d-none');
+                        const span = btn.querySelector('span:not(.spinner-border)');
+                        if (span) span.textContent = 'جاري أخذ نسخة الأمان والاستعادة...';
+                    }
+                });
+            }
+
+            const uploadRestoreForm = document.getElementById('uploadRestoreForm');
+            if (uploadRestoreForm) {
+                uploadRestoreForm.addEventListener('submit', function () {
+                    const btn = document.getElementById('btnExecuteUploadRestore');
+                    const sp = document.getElementById('uploadRestoreSpinner');
+                    const ic = document.getElementById('uploadRestoreIcon');
+                    if (btn) {
+                        btn.disabled = true;
+                        if (sp) sp.classList.remove('d-none');
+                        if (ic) ic.classList.add('d-none');
+                        const span = btn.querySelector('span:not(.spinner-border)');
+                        if (span) span.textContent = 'جاري الرفع وأخذ نسخة الأمان...';
+                    }
+                });
+            }
+
+            // بحث فوري في جدول سجل النسخ الاحتياطية
+            const backupSearch = document.getElementById('backupSearchInput');
+            const backupRows = document.querySelectorAll('#backupsHistoryTable tbody tr.backup-row');
+            const backupsCountBadge = document.getElementById('backupsTableCountBadge');
+            if (backupSearch) {
+                backupSearch.addEventListener('input', function () {
+                    const term = this.value.toLowerCase().trim();
+                    let count = 0;
+                    backupRows.forEach(row => {
+                        const txt = row.textContent.toLowerCase();
+                        if (txt.includes(term)) {
+                            row.style.display = '';
+                            count++;
+                        } else {
+                            row.style.display = 'none';
+                        }
+                    });
+                    if (backupsCountBadge) {
+                        backupsCountBadge.textContent = `${count} معروضة`;
                     }
                 });
             }

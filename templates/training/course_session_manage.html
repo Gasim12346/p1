@@ -19,6 +19,13 @@
             <div>
                 <h5 class="fw-bold mb-0">{{ session.course.name }}</h5>
                 <small class="opacity-75">رقم الدفعة: {{ session.session_code }} • فئة الدورة: {{ session.get_target_category_display }} • تصنيف: {{ session.course.category.name }}</small>
+                {% if session.course.prerequisite %}
+                    <div class="mt-1">
+                        <span class="badge bg-warning text-dark rounded-pill px-2 py-1">
+                            <i class="bi bi-link-45deg me-1"></i>متطلب أساسي: اجتياز دورة "{{ session.course.prerequisite.name }}"
+                        </span>
+                    </div>
+                {% endif %}
             </div>
         </div>
         <div class="d-flex gap-2 flex-wrap">
@@ -134,7 +141,7 @@
                             {% endif %}
                         </td>
                         <td class="text-center">
-                            {% if is_registrar %}
+                            {% if user_perms.sessions.edit %}
                             <form method="post" class="d-inline" onsubmit="return confirm('هل أنت متأكد من رغبتك في إزالة مادة «{{ item.subject.name }}» من هذه الدورة الحالية فقط؟ لن تتأثر أي دورات أخرى.');">
                                 {% csrf_token %}
                                 <input type="hidden" name="remove_session_subject_id" value="{{ item.subject.id }}">
@@ -166,14 +173,18 @@
             قائمة الدارسين وتعديل الرتب والوحدات
         </h5>
         <div class="d-flex gap-2">
+            {% if user_perms.sessions.enroll %}
             <button type="button" class="btn btn-sm btn-outline-primary fw-bold rounded-pill px-3 shadow-sm d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#addExtraTraineesModal" onclick="switchAddTraineeTab('existing')">
                 <i class="bi bi-people-fill"></i>
                 <span>إلحاق من قاعدة البيانات</span>
             </button>
+            {% endif %}
+            {% if user_perms.trainees.add and user_perms.sessions.enroll %}
             <button type="button" class="btn btn-sm btn-success fw-bold rounded-pill px-3 shadow-sm d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#addExtraTraineesModal" onclick="switchAddTraineeTab('new')">
                 <i class="bi bi-person-plus-fill"></i>
                 <span>+ إضافة دارس جديد</span>
             </button>
+            {% endif %}
         </div>
     </div>
 
@@ -395,16 +406,20 @@
                                                 <span>أمر التحرك</span>
                                             </a>
                                         </div>
+                                        {% if user_perms.sessions.enroll %}
                                         <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill small fw-bold mt-1" title="إلغاء قطع الدورة وإعادة تفعيل الدارس" onclick="openRestoreModal('{{ en.id }}', '{{ en.trainee.name|escapejs }}')">
                                             <i class="bi bi-arrow-counterclockwise"></i> إلغاء القطع
                                         </button>
+                                        {% endif %}
                                     </div>
                                 {% else %}
                                     <div class="d-inline-flex align-items-center gap-1">
+                                        {% if user_perms.sessions.enroll %}
                                         <button type="button" class="btn btn-sm btn-danger py-1 px-2 rounded-2 fw-bold shadow-sm d-inline-flex align-items-center gap-1" title="قطع الدورة عن الدارس ومنعه من الدخول وحجب نتيجته" onclick="openDropModal('{{ en.id }}', '{{ en.trainee.name|escapejs }}', '{{ en.trainee.military_number|escapejs }}')">
                                             <i class="bi bi-slash-circle"></i>
                                             <span>قطع الدورة</span>
                                         </button>
+                                        {% endif %}
                                         {% if session.status == 'completed' or session.is_completed %}
                                             <a href="{% url 'training:movement_order' en.id %}" target="_blank" class="btn btn-sm btn-outline-primary py-1 px-2 rounded-2 fw-bold shadow-sm d-inline-flex align-items-center gap-1" title="استخراج وطباعة أمر التحرك للدارس المعتمد">
                                                 <i class="bi bi-file-earmark-text"></i>
@@ -536,11 +551,15 @@
                                         </thead>
                                         <tbody>
                                             {% for t in available_trainees %}
-                                                <tr class="modal-trainee-row {% if t.military_number in passed_trainees_for_session %}table-light opacity-75{% endif %}" data-category="{{ t.category }}" data-search="{{ t.name }} {{ t.military_number }} {{ t.force }} {{ t.unit }}">
+                                                <tr class="modal-trainee-row {% if t.military_number in passed_trainees_for_session or t.military_number in missing_prereq_trainees_for_session %}table-light opacity-75{% endif %}" data-category="{{ t.category }}" data-search="{{ t.name }} {{ t.military_number }} {{ t.force }} {{ t.unit }}">
                                                     <td class="text-center">
                                                         {% if t.military_number in passed_trainees_for_session %}
                                                             <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 py-1 px-2" style="font-size: 0.72rem;" title="اجتاز هذه الدورة بنجاح مسبقاً (محظور)">
                                                                 <i class="bi bi-shield-x me-1"></i>ناجح مسبقاً
+                                                            </span>
+                                                        {% elif t.military_number in missing_prereq_trainees_for_session %}
+                                                            <span class="badge bg-warning bg-opacity-25 text-dark border border-warning py-1 px-2" style="font-size: 0.72rem;" title="لم يجتز الدورة المرتبطة بنجاح بعد">
+                                                                <i class="bi bi-lock-fill me-1"></i>متطلب غير مستوفى
                                                             </span>
                                                         {% else %}
                                                             <input type="checkbox" name="extra_trainees" value="{{ t.military_number }}" class="form-check-input" style="width: 18px; height: 18px;">
@@ -552,6 +571,10 @@
                                                         {% if t.military_number in passed_trainees_for_session %}
                                                             <small class="text-danger d-block fw-bold" style="font-size: 0.75rem;">
                                                                 اجتاز الدورة مسبقاً (محظور إعادة التسجيل)
+                                                            </small>
+                                                        {% elif t.military_number in missing_prereq_trainees_for_session %}
+                                                            <small class="text-danger d-block fw-bold" style="font-size: 0.75rem;">
+                                                                محظور: لم يدرس دورة "{{ session.course.prerequisite.name }}" وينجح فيها بعد
                                                             </small>
                                                         {% endif %}
                                                     </td>
@@ -829,12 +852,25 @@
 
                                     <!-- خيار الإلحاق بالدورة -->
                                     <div class="col-12 mt-2">
+                                        {% if session.course.prerequisite %}
+                                        <div class="alert alert-warning border-warning py-2 px-3 small mb-2">
+                                            <i class="bi bi-lock-fill me-1"></i>
+                                            هذه الدورة مرتبطة بدورة <strong>"{{ session.course.prerequisite.name }}"</strong> كمتطلب أساسي، لذا لا يمكن إلحاق دارس جديد مباشرة قبل دراستها والنجاح فيها.
+                                        </div>
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" name="enroll_in_session" value="1" id="enrollInSessionCheck" disabled style="width: 2.2rem; height: 1.2rem;">
+                                            <label class="form-check-label fw-bold text-muted me-2" for="enrollInSessionCheck">
+                                                إلحاق الدارس بهذه الدورة التدريبية فوراً بعد حفظه (غير متاح لوجود متطلب أساسي)
+                                            </label>
+                                        </div>
+                                        {% else %}
                                         <div class="form-check form-switch">
                                             <input class="form-check-input" type="checkbox" name="enroll_in_session" value="1" id="enrollInSessionCheck" checked style="width: 2.2rem; height: 1.2rem;">
                                             <label class="form-check-label fw-bold text-success me-2" for="enrollInSessionCheck">
                                                 إلحاق الدارس بهذه الدورة التدريبية فوراً بعد حفظه في قاعدة البيانات
                                             </label>
                                         </div>
+                                        {% endif %}
                                     </div>
                                 </div>
                             </div>

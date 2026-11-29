@@ -49,6 +49,15 @@
                         </div>
 
                         <div class="col-12">
+                            <label class="form-label fw-bold text-dark d-flex align-items-center gap-1">
+                                <i class="bi bi-link-45deg text-primary fs-5"></i>
+                                <span>ربط بدورة سابقة (متطلب أساسي - اختياري)</span>
+                            </label>
+                            {{ form.prerequisite }}
+                            <small class="text-muted d-block mt-1">عند ربط الدورة بدورة أخرى، يُشترط على الدارس اجتياز الدورة المرتبطة بنجاح قبل الالتحاق بهذه الدورة.</small>
+                        </div>
+
+                        <div class="col-12">
                             <label class="form-label fw-bold text-dark">وصف وأهداف الدورة</label>
                             {{ form.description }}
                         </div>
@@ -68,4 +77,50 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const PREREQ_COURSES_BY_CAT = JSON.parse('{{ prereq_courses_by_cat_json|default:"{}"|escapejs }}');
+
+    function filterEditCoursePrerequisitesByCategory() {
+        const catSelect = document.querySelector('select[name="category"]');
+        const prereqSelect = document.querySelector('select[name="prerequisite"]');
+        if (!catSelect || !prereqSelect) return;
+
+        const selectedCatId = String(catSelect.value || '');
+        const currentVal = String(prereqSelect.value || '');
+        const matchingCourses = PREREQ_COURSES_BY_CAT[selectedCatId] || [];
+
+        prereqSelect.innerHTML = '';
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = '-- بدون ربط بدورة سابقة (دورة مستقلة) --';
+        prereqSelect.appendChild(emptyOpt);
+
+        let stillValid = false;
+        matchingCourses.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.name;
+            if (currentVal && currentVal === String(c.id)) {
+                opt.selected = true;
+                stillValid = true;
+            }
+            prereqSelect.appendChild(opt);
+        });
+
+        if (!stillValid) {
+            prereqSelect.value = '';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const catSelect = document.querySelector('select[name="category"]');
+        if (catSelect) {
+            catSelect.addEventListener('change', filterEditCoursePrerequisitesByCategory);
+        }
+        filterEditCoursePrerequisitesByCategory();
+    });
+</script>
 {% endblock %}

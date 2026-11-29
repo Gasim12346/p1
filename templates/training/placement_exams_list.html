@@ -421,7 +421,7 @@
                             <nav aria-label="breadcrumb">
                                 <ol class="breadcrumb mb-1 small text-muted">
                                     <li class="breadcrumb-item"><a href="{% url 'training:home' %}" class="text-decoration-none">الرئيسية</a></li>
-                                    <li class="breadcrumb-item"><a href="javascript:void(0)" onclick="backToExamsList()" class="text-decoration-none">امتحانات خاصة</a></li>
+                                    <li class="breadcrumb-item"><a href="javascript:void(0)" onclick="backToExamsList()" class="text-decoration-none">امتحانات تحديد المستوى</a></li>
                                     <li class="breadcrumb-item active" aria-current="page">تفاصيل امتحان تحديد المستوى</li>
                                 </ol>
                             </nav>
@@ -454,14 +454,18 @@
                             <i class="bi bi-printer"></i>
                             <span>طباعة التفاصيل</span>
                         </button>
+                        {% if user_perms.placement_exams.grade or user_perms.placement_exams.approve %}
                         <button type="button" class="btn btn-success fw-bold px-3 py-2 rounded-3 shadow-sm d-inline-flex align-items-center gap-2" id="screenGradeExamBtn" onclick="handleGradingAction(CURRENT_DETAILS_EXAM_ID)" title="الانتقال لرصد درجات الممتحنين">
                             <i class="bi bi-clipboard-check"></i>
                             <span>رصد الدرجات</span>
                         </button>
+                        {% endif %}
+                        {% if user_perms.placement_exams.sheet %}
                         <a href="javascript:void(0)" class="btn btn-warning text-dark fw-bold px-3 py-2 rounded-3 shadow-sm d-inline-flex align-items-center gap-2 d-none" id="screenPrintResultsSheetBtn" onclick="openResultsSheetFromDetails()" title="طباعة كشف النتيجة الرسمي المعتمد وفق القالب">
                             <i class="bi bi-file-earmark-pdf-fill"></i>
                             <span>طباعة النتيجة</span>
                         </a>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -478,10 +482,12 @@
                         <h5 class="fw-bold mb-0 text-dark">بيانات الطلب الرسمي</h5>
                     </div>
                     <div class="d-flex align-items-center gap-2">
+                        {% if user_perms.placement_exams.edit %}
                         <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 px-3 py-1 fw-bold shadow-none" id="screenEditRequestBtn" onclick="openEditRequestFromDetails()">
                             <i class="bi bi-pencil-square"></i>
                             <span>تعديل بيانات الطلب</span>
                         </button>
+                        {% endif %}
                         <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 small font-monospace" id="screenRequestClassificationBadge">ضباط</span>
                     </div>
                 </div>
@@ -560,10 +566,12 @@
                         <h5 class="fw-bold mb-0 text-dark">بيانات الامتحان</h5>
                     </div>
                     <div class="d-flex align-items-center gap-2">
+                        {% if user_perms.placement_exams.edit %}
                         <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 px-3 py-1 fw-bold shadow-none" id="screenEditExamBtn" onclick="openEditExamFromDetails()">
                             <i class="bi bi-pencil-square"></i>
                             <span>تعديل بيانات الامتحان</span>
                         </button>
+                        {% endif %}
                     </div>
                 </div>
                 <div class="card-body p-4">
@@ -611,10 +619,12 @@
                         <h5 class="fw-bold mb-0 text-dark">قائمة الممتحنين</h5>
                     </div>
                     <div class="d-flex align-items-center gap-2">
+                        {% if user_perms.placement_exams.edit or user_perms.placement_exams.add %}
                         <button type="button" class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1 px-3 py-1 fw-bold shadow-none" id="screenAddTraineeBtn" onclick="openAddTraineeFromDetails()">
                             <i class="bi bi-person-plus-fill"></i>
                             <span>إضافة ممتحن</span>
                         </button>
+                        {% endif %}
                         <span class="badge bg-primary rounded-pill font-monospace px-3 py-1" id="screenTraineesCountBadge">0 دارس</span>
                     </div>
                 </div>
@@ -647,7 +657,7 @@
                 <nav aria-label="breadcrumb">
                     <ol class="breadcrumb mb-1 small text-muted">
                         <li class="breadcrumb-item"><a href="{% url 'training:home' %}" class="text-decoration-none">الرئيسية</a></li>
-                        <li class="breadcrumb-item"><a href="javascript:void(0)" class="text-decoration-none">امتحانات خاصة</a></li>
+                        <li class="breadcrumb-item"><a href="javascript:void(0)" class="text-decoration-none">امتحانات تحديد المستوى</a></li>
                         <li class="breadcrumb-item active" aria-current="page">امتحانات تحديد المستوى</li>
                     </ol>
                 </nav>
@@ -658,6 +668,7 @@
                 <p class="text-muted small mb-0 mt-1">إدارة ومتابعة امتحانات تحديد المستوى، تعيين المشرفين والمدرسين، وتتبع حالة التنفيذ ورصد الدرجات</p>
             </div>
 
+            {% if user_perms.placement_exams.add %}
             <!-- زر إضافة امتحان جديد متطابق الأبعاد تماماً مع أزرار الإضافة في البوابات الأخرى -->
             <div class="w-100 w-sm-auto">
                 <button type="button" class="btn btn-primary btn-lg rounded-3 fw-bold px-4 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 w-100 text-white" 
@@ -668,6 +679,7 @@
                     <span>إنشاء طلب امتحان جديد</span>
                 </button>
             </div>
+            {% endif %}
         </div>
 
         <!-- شريط أدوات التحكم: البحث، الفلترة (بدون مشرف)، ومفتاح التبديل بين العرضين -->
@@ -3065,7 +3077,17 @@
         }
     ];
 
-    // متغيرات الحالة العامة
+    // متغيرات الحالة العامة وصلاحيات امتحانات تحديد المستوى
+    const PLACEMENT_PERMS = {
+        view: {% if user_perms.placement_exams.view %}true{% else %}false{% endif %},
+        add: {% if user_perms.placement_exams.add %}true{% else %}false{% endif %},
+        edit: {% if user_perms.placement_exams.edit %}true{% else %}false{% endif %},
+        delete: {% if user_perms.placement_exams.delete %}true{% else %}false{% endif %},
+        confirm: {% if user_perms.placement_exams.confirm %}true{% else %}false{% endif %},
+        grade: {% if user_perms.placement_exams.grade %}true{% else %}false{% endif %},
+        approve: {% if user_perms.placement_exams.approve %}true{% else %}false{% endif %},
+        sheet: {% if user_perms.placement_exams.sheet %}true{% else %}false{% endif %}
+    };
     let ALL_EXAMS = [];
     let CURRENT_VIEW = 'cards';
     let SEARCH_QUERY = '';
@@ -3812,6 +3834,15 @@
 
     function renderAllExamsViews() {
         const filtered = ALL_EXAMS.filter(exam => {
+            // استبعاد الامتحانات المعتمدة والتي تم رصد درجاتها حيث تنتقل تلقائياً لواجهة النتيجة
+            const isApproved = (
+                exam.status === 'approved' ||
+                exam.status === 'completed' ||
+                exam.is_results_approved ||
+                localStorage.getItem('placement_approved_' + exam.id) === 'true' ||
+                (exam.db_id && localStorage.getItem('placement_approved_' + exam.db_id) === 'true')
+            );
+            if (isApproved) return false;
             if (SEARCH_QUERY) {
                 const internalId = String(exam.request_internal_id || exam.exam_number || exam.code || '').toLowerCase();
                 const signalNo = String(exam.signal_number || '').toLowerCase();
@@ -3930,7 +3961,7 @@
         // أزرار الإجراءات (تم إلغاء التعديل من قائمة الامتحانات، ويتم حصراً من صفحة التفاصيل)
 
         let confirmBtnHTML = '';
-        if (!isConfirmed) {
+        if (!isConfirmed && PLACEMENT_PERMS.confirm) {
             confirmBtnHTML = `
                 <button type="button" class="btn btn-action-icon text-success" onclick="confirmExamHolding('${exam.id}')" title="تأكيد انعقاد الامتحان">
                     <i class="bi bi-calendar-check"></i>
@@ -3938,15 +3969,21 @@
             `;
         }
 
-        // زر الحذف: يظهر فقط إذا لم يتم تأكيد انعقاد الامتحان
+        // زر الحذف: يظهر فقط إذا لم يتم تأكيد انعقاد الامتحان وكان لديه صلاحية الحذف
         let deleteBtnHTML = '';
-        if (!isConfirmed) {
+        if (!isConfirmed && PLACEMENT_PERMS.delete) {
             deleteBtnHTML = `
                 <button type="button" class="btn btn-action-icon text-danger" onclick="deleteExamRequest('${exam.id}')" title="حذف الطلب">
                     <i class="bi bi-trash3"></i>
                 </button>
             `;
         }
+
+        const gradeBtnHTML = (PLACEMENT_PERMS.grade || PLACEMENT_PERMS.approve) ? `
+            <button type="button" class="btn btn-action-icon btn-action-grading" onclick="handleGradingAction('${exam.id}')" title="رصد الدرجات">
+                <i class="bi bi-clipboard-check"></i>
+            </button>
+        ` : '';
 
         // الموضع الوحيد لموعد الامتحان في البطاقة (ضمن شبكة المعلومات المختصرة فقط)
         const examDateDisplay = exam.exam_date 
@@ -4019,9 +4056,7 @@
                             </button>
                             ${confirmBtnHTML}
                             ${deleteBtnHTML}
-                            <button type="button" class="btn btn-action-icon btn-action-grading" onclick="handleGradingAction('${exam.id}')" title="رصد الدرجات">
-                                <i class="bi bi-clipboard-check"></i>
-                            </button>
+                            ${gradeBtnHTML}
                         </div>
 
                     </div>
@@ -4076,7 +4111,7 @@
         // تم إلغاء التعديل من صفوف الجدول، ويتم حصراً من صفحة التفاصيل
 
         let confirmBtnHTML = '';
-        if (!isConfirmed) {
+        if (!isConfirmed && PLACEMENT_PERMS.confirm) {
             confirmBtnHTML = `
                 <button type="button" class="btn btn-action-icon text-success" onclick="confirmExamHolding('${exam.id}')" title="تأكيد انعقاد الامتحان">
                     <i class="bi bi-calendar-check"></i>
@@ -4085,13 +4120,19 @@
         }
 
         let deleteBtnHTML = '';
-        if (!isConfirmed) {
+        if (!isConfirmed && PLACEMENT_PERMS.delete) {
             deleteBtnHTML = `
                 <button type="button" class="btn btn-action-icon text-danger" onclick="deleteExamRequest('${exam.id}')" title="حذف الطلب">
                     <i class="bi bi-trash3"></i>
                 </button>
             `;
         }
+
+        const gradeBtnHTML = (PLACEMENT_PERMS.grade || PLACEMENT_PERMS.approve) ? `
+            <button type="button" class="btn btn-action-icon btn-action-grading" onclick="handleGradingAction('${exam.id}')" title="رصد الدرجات">
+                <i class="bi bi-clipboard-check"></i>
+            </button>
+        ` : '';
 
         return `
             <tr id="row_exam_${exam.id}">
@@ -4128,9 +4169,7 @@
                         </button>
                         ${confirmBtnHTML}
                         ${deleteBtnHTML}
-                        <button type="button" class="btn btn-action-icon btn-action-grading" onclick="handleGradingAction('${exam.id}')" title="رصد الدرجات">
-                            <i class="bi bi-clipboard-check"></i>
-                        </button>
+                        ${gradeBtnHTML}
                     </div>
                 </td>
             </tr>

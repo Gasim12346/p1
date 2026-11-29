@@ -160,6 +160,38 @@ MODULES_PERMISSIONS_CATALOG = {
             'clear': {'name': 'مسح سجل العمليات', 'description': 'تفريغ وتنظيف سجل النشاط للمعهد للأدمن فقط'},
         }
     },
+    'placement_exams': {
+        'id': 'placement_exams',
+        'name': 'امتحانات تحديد المستوى',
+        'icon': 'bi bi-clipboard2-check-fill',
+        'color': 'warning',
+        'badge_bg': '#fef3c7',
+        'badge_color': '#b45309',
+        'actions': {
+            'view': {'name': 'استعراض طلبات الامتحانات', 'description': 'استعراض قائمة امتحانات تحديد المستوى وتفاصيل الطلبات والممتحنين'},
+            'add': {'name': 'إنشاء طلب امتحان جديد', 'description': 'إنشاء طلبات امتحانات تحديد المستوى وتسجيل الممتحنين الجدد من البوابة'},
+            'edit': {'name': 'تعديل طلب الامتحان والممتحنين', 'description': 'تعديل بيانات الطلب والامتحان وإدارة قائمة الممتحنين قبل الاعتماد'},
+            'delete': {'name': 'حذف طلب الامتحان', 'description': 'حذف طلبات امتحانات تحديد المستوى غير المؤكدة أو غير المعتمدة'},
+            'confirm': {'name': 'تأكيد انعقاد الامتحان', 'description': 'تأكيد انعقاد الامتحان ورصد الحضور لفتح شاشة رصد الدرجات'},
+            'grade': {'name': 'رصد درجات الامتحان', 'description': 'إدخال وحفظ درجات النظري والعملي والاحتفاظ بالنتائج السابقة'},
+            'approve': {'name': 'اعتماد وإقفال النتائج', 'description': 'الاعتماد النهائي لنتائج امتحان تحديد المستوى وقفلها ضد التعديل'},
+            'sheet': {'name': 'استخراج وطباعة كشف النتيجة', 'description': 'معاينة وطباعة كشف النتيجة الرسمي المعتمد لامتحان تحديد المستوى'},
+        }
+    },
+    'instructors': {
+        'id': 'instructors',
+        'name': 'هيئة التعليم والمعلمون',
+        'icon': 'bi bi-person-workspace',
+        'color': 'primary',
+        'badge_bg': '#dbeafe',
+        'badge_color': '#1e40af',
+        'actions': {
+            'view': {'name': 'استعراض سجل المعلمين', 'description': 'الاطلاع على قائمة أعضاء هيئة التعليم وتكليفاتهم في لوحة الإدارة'},
+            'add': {'name': 'إضافة معلم جديد', 'description': 'تسجيل عضو هيئة تدريس جديد في المنظومة'},
+            'edit': {'name': 'تعديل بيانات المعلم', 'description': 'تعديل الرتبة والوحدة والبيانات الأساسية للمعلم'},
+            'delete': {'name': 'حذف معلم', 'description': 'حذف سجل معلم من المنظومة'},
+        }
+    },
 }
 
 
@@ -187,6 +219,8 @@ DEFAULT_ROLE_PERMISSIONS = {
         'settings': {'view': False, 'edit': False},
         'discipline': {'view': True, 'add': False, 'delete': False},
         'audit_log': {'view': False, 'clear': False},
+        'placement_exams': {'view': True, 'add': True, 'edit': True, 'delete': True, 'confirm': True, 'grade': False, 'approve': False, 'sheet': True},
+        'instructors': {'view': False, 'add': False, 'edit': False, 'delete': False},
     },
     UserRole.SUPERVISOR: {
         'trainees': {'view': True, 'add': False, 'edit': False, 'delete': False, 'export': True},
@@ -200,6 +234,8 @@ DEFAULT_ROLE_PERMISSIONS = {
         'settings': {'view': False, 'edit': False},
         'discipline': {'view': True, 'add': True, 'delete': True},
         'audit_log': {'view': False, 'clear': False},
+        'placement_exams': {'view': True, 'add': False, 'edit': False, 'delete': False, 'confirm': True, 'grade': True, 'approve': True, 'sheet': True},
+        'instructors': {'view': False, 'add': False, 'edit': False, 'delete': False},
     },
     UserRole.INSTRUCTOR: {
         'trainees': {'view': False, 'add': False, 'edit': False, 'delete': False, 'export': False},
@@ -213,6 +249,8 @@ DEFAULT_ROLE_PERMISSIONS = {
         'settings': {'view': False, 'edit': False},
         'discipline': {'view': False, 'add': False, 'delete': False},
         'audit_log': {'view': False, 'clear': False},
+        'placement_exams': {'view': False, 'add': False, 'edit': False, 'delete': False, 'confirm': False, 'grade': True, 'approve': False, 'sheet': False},
+        'instructors': {'view': False, 'add': False, 'edit': False, 'delete': False},
     },
     UserRole.REGULAR: {
         'trainees': {'view': True, 'add': False, 'edit': False, 'delete': False, 'export': False},
@@ -226,6 +264,8 @@ DEFAULT_ROLE_PERMISSIONS = {
         'settings': {'view': False, 'edit': False},
         'discipline': {'view': False, 'add': False, 'delete': False},
         'audit_log': {'view': False, 'clear': False},
+        'placement_exams': {'view': True, 'add': False, 'edit': False, 'delete': False, 'confirm': False, 'grade': False, 'approve': False, 'sheet': False},
+        'instructors': {'view': False, 'add': False, 'edit': False, 'delete': False},
     },
     UserRole.CUSTOM: {
         module_id: {act_id: False for act_id in module_info['actions']}
@@ -243,8 +283,8 @@ def get_default_permissions_for_role(role):
 def get_user_permissions_matrix(user):
     """
     إرجاع مصفوفة الصلاحيات الديناميكية الكاملة للمستخدم محلولة (Resolved Dict):
-    - للسوبر أدمن أو الأدمن: كافة الصلاحيات مفعلة (True).
-    - إذا كان لدى المستخدم مصفوفة مخصصة (permissions_matrix): يتم دمجها مع القيم الافتراضية لدوره.
+    - للسوبر أدمن أو مسؤول دجانغو المباشر: كافة الصلاحيات مفعلة (True).
+    - إذا كان لدى المستخدم مصفوفة مخصصة (permissions_matrix): يتم دمجها مع القيم الافتراضية لدوره أياً كان نوع الدور.
     - وإلا: يتم إرجاع القيم الافتراضية لدوره.
     """
     if not user or not user.is_authenticated:
@@ -253,26 +293,29 @@ def get_user_permissions_matrix(user):
             for m_id, m_info in MODULES_PERMISSIONS_CATALOG.items()
         }
 
-    # سوبر أدمن المنظومة ومسؤول دجانغو المباشر
-    if user.is_superuser or (hasattr(user, 'profile') and user.profile.role == UserRole.SUPER_ADMIN):
-        return {
-            m_id: {a_id: True for a_id in m_info['actions']}
-            for m_id, m_info in MODULES_PERMISSIONS_CATALOG.items()
-        }
-
-    # مدير نظام المعهد
-    if user.is_staff or (hasattr(user, 'profile') and user.profile.role == UserRole.ADMIN):
-        return {
-            m_id: {a_id: True for a_id in m_info['actions']}
-            for m_id, m_info in MODULES_PERMISSIONS_CATALOG.items()
-        }
-
     profile = getattr(user, 'profile', None)
-    role = profile.role if profile else UserRole.REGULAR
+
+    # سوبر أدمن المنظومة ومسؤول دجانغو المباشر
+    if user.is_superuser or (profile and profile.role == UserRole.SUPER_ADMIN):
+        return {
+            m_id: {a_id: True for a_id in m_info['actions']}
+            for m_id, m_info in MODULES_PERMISSIONS_CATALOG.items()
+        }
+
+    # حسابات staff بدون بروفايل
+    if not profile:
+        if user.is_staff:
+            return {
+                m_id: {a_id: True for a_id in m_info['actions']}
+                for m_id, m_info in MODULES_PERMISSIONS_CATALOG.items()
+            }
+        return get_default_permissions_for_role(UserRole.REGULAR)
+
+    role = profile.role or UserRole.REGULAR
     base_perms = get_default_permissions_for_role(role)
 
-    # دمج التخصيصات المخزنة في permissions_matrix للمستخدم عندما يكون الدور مخصصاً CUSTOM
-    if profile and profile.role == UserRole.CUSTOM and isinstance(profile.permissions_matrix, dict) and profile.permissions_matrix:
+    # دمج المصفوفة الديناميكية المخزنة في permissions_matrix لأي دور عند توفرها
+    if isinstance(profile.permissions_matrix, dict) and profile.permissions_matrix:
         custom_matrix = profile.permissions_matrix
         for mod, acts in custom_matrix.items():
             if mod in base_perms and isinstance(acts, dict):
@@ -295,30 +338,8 @@ def has_permission(user, module, action):
         return True
 
     profile = getattr(user, 'profile', None)
-    if profile:
-        if profile.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN] or profile.can_manage_users:
-            return True
-
-        # صلاحيات مسجل البيانات الافتراضية
-        if profile.role == UserRole.REGISTRAR:
-            if module in ['trainees', 'courses', 'sessions']:
-                return True
-            if module in ['certificates', 'movement_orders', 'reports'] and action in ['view', 'issue', 'excel', 'print']:
-                return True
-
-        # صلاحيات مشرف الدورة الافتراضية
-        if profile.role == UserRole.SUPERVISOR:
-            if module in ['trainees', 'courses', 'sessions', 'reports', 'certificates', 'movement_orders'] and action in ['view', 'export', 'issue', 'excel', 'print']:
-                return True
-            if module == 'grades' and action in ['view', 'entry', 'approve']:
-                return True
-
-        # صلاحيات المعلم الافتراضية
-        if profile.role == UserRole.INSTRUCTOR:
-            if module == 'grades' and action in ['view', 'entry']:
-                return True
-            if module == 'courses' and action == 'view':
-                return True
+    if profile and profile.role == UserRole.SUPER_ADMIN:
+        return True
 
     matrix = get_user_permissions_matrix(user)
     return bool(matrix.get(module, {}).get(action, False))
@@ -369,13 +390,32 @@ def super_admin_required(view_func):
 
 
 def is_admin_user(user):
-    """التحقق مما إذا كان المستخدم يملك صلاحية مدير النظام أو تحكم كامل"""
+    """التحقق مما إذا كان المستخدم يملك صلاحية مدير النظام أو تحكم إداري"""
     if not user or not user.is_authenticated:
         return False
+    if is_super_admin_user(user):
+        return True
+    profile = getattr(user, 'profile', None)
+    if not profile:
+        return bool(user.is_staff)
+    if isinstance(profile.permissions_matrix, dict) and profile.permissions_matrix:
+        matrix = get_user_permissions_matrix(user)
+        return bool(
+            profile.can_manage_users or
+            matrix.get('users', {}).get('view') or
+            matrix.get('users', {}).get('permissions') or
+            matrix.get('settings', {}).get('view') or
+            matrix.get('settings', {}).get('edit') or
+            matrix.get('audit_log', {}).get('view') or
+            matrix.get('instructors', {}).get('view') or
+            matrix.get('instructors', {}).get('add') or
+            matrix.get('instructors', {}).get('edit') or
+            matrix.get('instructors', {}).get('delete')
+        )
     return bool(
-        is_super_admin_user(user) or 
-        user.is_staff or 
-        (hasattr(user, 'profile') and (user.profile.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN] or user.profile.can_manage_users))
+        user.is_staff or
+        profile.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN] or
+        profile.can_manage_users
     )
 
 
@@ -395,16 +435,17 @@ def admin_access_required(view_func):
 
 
 def is_registrar_user(user):
-    """التحقق مما إذا كان المستخدم مسجل بيانات أو يملك صلاحية الإضافة والتعديل"""
+    """التحقق مما إذا كان المستخدم مسجل بيانات أو يملك أي صلاحية إدارة/إضافة/تعديل/حذف في المصفوفة"""
     if not user or not user.is_authenticated:
         return False
     if is_admin_user(user):
         return True
-    return bool(
-        hasattr(user, 'profile') and (
-            user.profile.role == UserRole.REGISTRAR or 
-            (user.profile.can_add and user.profile.can_edit) or
-            (has_permission(user, 'trainees', 'add') and has_permission(user, 'trainees', 'edit'))
+    return any(
+        has_permission(user, mod, act)
+        for mod, act in (
+            ('trainees', 'add'), ('trainees', 'edit'), ('trainees', 'delete'),
+            ('courses', 'add'), ('courses', 'edit'), ('courses', 'delete'),
+            ('sessions', 'add'), ('sessions', 'edit'), ('sessions', 'delete'), ('sessions', 'enroll'),
         )
     )
 
@@ -415,26 +456,28 @@ def is_supervisor_user(user):
         return False
     if is_admin_user(user):
         return True
-    return bool(
-        hasattr(user, 'profile') and (
-            user.profile.role == UserRole.SUPERVISOR or 
-            user.profile.can_approve_results or
-            has_permission(user, 'grades', 'approve')
-        )
-    )
+    return has_permission(user, 'grades', 'approve')
 
 
 def is_instructor_user(user):
-    """التحقق مما إذا كان المستخدم معلماً في هيئة التدريس"""
+    """التحقق مما إذا كان المستخدم معلماً محصوراً في رصد المواد المكلف بها فقط"""
     if not user or not user.is_authenticated:
         return False
-    if not hasattr(user, 'profile'):
+    if is_admin_user(user) or has_permission(user, 'grades', 'approve'):
         return False
-    return bool(
-        user.profile.role == UserRole.INSTRUCTOR or 
-        (user.profile.can_grade and not is_admin_user(user) and not user.profile.can_approve_results) or
-        (has_permission(user, 'grades', 'entry') and not is_admin_user(user) and not has_permission(user, 'grades', 'approve'))
+    if not has_permission(user, 'grades', 'entry'):
+        return False
+    has_other_portals = any(
+        has_permission(user, mod, act)
+        for mod, act in (
+            ('trainees', 'view'), ('trainees', 'add'), ('trainees', 'edit'),
+            ('courses', 'add'), ('courses', 'edit'),
+            ('sessions', 'view'), ('sessions', 'add'), ('sessions', 'edit'),
+            ('placement_exams', 'view'), ('placement_exams', 'add'), ('placement_exams', 'edit'),
+            ('reports', 'view'),
+        )
     )
+    return not has_other_portals
 
 
 def get_user_instructor(user):

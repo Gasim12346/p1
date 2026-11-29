@@ -38,29 +38,13 @@
             height: 297mm;
             background: #ffffff;
 
-            padding: {
-                    {
-                    layout.page_padding_top|default: 16
-                }
-            }
+            padding: {{ layout.page_padding_top|default:16 }}
 
-            mm {
-                    {
-                    layout.page_padding_horizontal|default: 20
-                }
-            }
+            mm {{ layout.page_padding_horizontal|default:20 }}
 
-            mm {
-                    {
-                    layout.page_padding_bottom|default: 14
-                }
-            }
+            mm {{ layout.page_padding_bottom|default:14 }}
 
-            mm {
-                    {
-                    layout.page_padding_horizontal|default: 20
-                }
-            }
+            mm {{ layout.page_padding_horizontal|default:20 }}
 
             mm !important;
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
@@ -93,11 +77,7 @@
             object-fit: contain;
             mix-blend-mode: multiply !important;
 
-            opacity: {
-                    {
-                    order_settings.watermark_opacity|default: "0.12"
-                }
-            }
+            opacity: {{ order_settings.watermark_opacity|default:"0.12" }}
 
             !important;
             filter: grayscale(10%);
@@ -124,54 +104,30 @@
 
         /* Header typography */
         .bismillah {
-            font-size: {
-                    {
-                    layout.bismillah_size|default: 17
-                }
-            }
+            font-size: {{ layout.bismillah_size|default:17 }}
 
             px !important;
 
-            margin-bottom: {
-                    {
-                    layout.bismillah_margin_bottom|default: 2
-                }
-            }
+            margin-bottom: {{ layout.bismillah_margin_bottom|default:2 }}
 
             px !important;
 
-            text-align: {
-                    {
-                    layout.bismillah_align|default: 'center'
-                }
-            }
+            text-align: {{ layout.bismillah_align|default:'center' }}
 
             !important;
             font-weight: normal;
         }
 
         .security-label {
-            font-size: {
-                    {
-                    layout.security_size|default: 18
-                }
-            }
+            font-size: {{ layout.security_size|default:18 }}
 
             px !important;
 
-            margin-bottom: {
-                    {
-                    layout.security_margin_bottom|default: 2
-                }
-            }
+            margin-bottom: {{ layout.security_margin_bottom|default:2 }}
 
             px !important;
 
-            text-align: {
-                    {
-                    layout.security_align|default: 'center'
-                }
-            }
+            text-align: {{ layout.security_align|default:'center' }}
 
             !important;
             font-weight: bold;
@@ -179,27 +135,15 @@
         }
 
         .order-title {
-            font-size: {
-                    {
-                    layout.title_size|default: 24
-                }
-            }
+            font-size: {{ layout.title_size|default:24 }}
 
             px !important;
 
-            margin-bottom: {
-                    {
-                    layout.title_margin_bottom|default: 6
-                }
-            }
+            margin-bottom: {{ layout.title_margin_bottom|default:6 }}
 
             px !important;
 
-            text-align: {
-                    {
-                    layout.title_align|default: 'center'
-                }
-            }
+            text-align: {{ layout.title_align|default:'center' }}
 
             !important;
             font-weight: bold;
@@ -208,36 +152,20 @@
         }
 
         .issuing-text {
-            font-size: {
-                    {
-                    layout.issuing_size|default: 15
-                }
-            }
+            font-size: {{ layout.issuing_size|default:15 }}
 
             px !important;
 
-            line-height: {
-                    {
-                    layout.issuing_line_height|default: 1.5
-                }
-            }
+            line-height: {{ layout.issuing_line_height|default:1.5 }}
 
             !important;
             margin-top: 6px;
 
-            margin-bottom: {
-                    {
-                    layout.issuing_margin_bottom|default: 8
-                }
-            }
+            margin-bottom: {{ layout.issuing_margin_bottom|default:8 }}
 
             px !important;
 
-            text-align: {
-                    {
-                    layout.issuing_align|default: 'center'
-                }
-            }
+            text-align: {{ layout.issuing_align|default:'center' }}
 
             !important;
             padding: 0 10px;
@@ -246,20 +174,12 @@
 
         /* Trainee & Movement Details */
         .trainee-line {
-            font-size: {
-                    {
-                    layout.trainee_line_size|default: 16
-                }
-            }
+            font-size: {{ layout.trainee_line_size|default:16 }}
 
             px !important;
             margin-top: 6px;
 
-            margin-bottom: {
-                    {
-                    layout.trainee_line_margin_bottom|default: 6
-                }
-            }
+            margin-bottom: {{ layout.trainee_line_margin_bottom|default:6 }}
 
             px !important;
             border-bottom: 1px dashed transparent;
@@ -269,41 +189,25 @@
             width: 100%;
             border-collapse: collapse;
 
-            font-size: {
-                    {
-                    layout.table_font_size|default: 15.5
-                }
-            }
+            font-size: {{ layout.table_font_size|default:15.5 }}
 
             px !important;
             margin-top: 2px;
 
-            margin-bottom: {
-                    {
-                    layout.table_margin_bottom|default: 8
-                }
-            }
+            margin-bottom: {{ layout.table_margin_bottom|default:8 }}
 
             px !important;
         }
 
         .details-table td {
-            padding: {
-                    {
-                    layout.table_row_padding|default: 2.2
-                }
-            }
+            padding: {{ layout.table_row_padding|default:2.2 }}
 
             px 0 !important;
             vertical-align: middle;
         }
 
         .details-table .label-col {
-            width: {
-                    {
-                    layout.table_label_width|default: 130
-                }
-            }
+            width: {{ layout.table_label_width|default:130 }}
 
             px !important;
             font-weight: bold;
@@ -319,49 +223,15 @@
             font-size: 16.5px;
             font-weight: bold;
             text-decoration: underline;
-
-            text-align: {
-                    {
-                    layout.admin_inst_header_align|default: 'center'
-                }
-            }
-
-            !important;
-
-            margin-top: {
-                    {
-                    layout.admin_inst_margin_top|default: 8
-                }
-            }
-
-            px !important;
+            text-align: {{ layout.admin_inst_header_align|default:'center' }} !important;
+            margin-top: {{ layout.admin_inst_margin_top|default:8 }}px !important;
             margin-bottom: 4px;
         }
 
         .admin-instructions-body {
-            font-size: {
-                    {
-                    layout.admin_inst_size|default: 14.5
-                }
-            }
-
-            px !important;
-
-            line-height: {
-                    {
-                    layout.admin_inst_line_height|default: 1.6
-                }
-            }
-
-            !important;
-
-            text-align: {
-                    {
-                    layout.admin_inst_align|default: 'center'
-                }
-            }
-
-            !important;
+            font-size: {{ layout.admin_inst_size|default:14.5 }}px !important;
+            line-height: {{ layout.admin_inst_line_height|default:1.6 }} !important;
+            text-align: {{ layout.admin_inst_align|default:'center' }} !important;
             padding: 0 12px;
         }
 
@@ -369,149 +239,61 @@
             font-size: 16.5px;
             font-weight: bold;
             text-decoration: underline;
-
-            text-align: {
-                    {
-                    layout.declaration_header_align|default: 'center'
-                }
-            }
-
-            !important;
-
-            margin-top: {
-                    {
-                    layout.declaration_margin_top|default: 8
-                }
-            }
-
-            px !important;
+            text-align: {{ layout.declaration_header_align|default:'center' }} !important;
+            margin-top: {{ layout.declaration_margin_top|default:8 }}px !important;
             margin-bottom: 4px;
         }
 
         .declaration-body {
-            font-size: {
-                    {
-                    layout.declaration_size|default: 14.5
-                }
-            }
-
-            px !important;
-
-            line-height: {
-                    {
-                    layout.declaration_line_height|default: 1.6
-                }
-            }
-
-            !important;
-
-            text-align: {
-                    {
-                    layout.declaration_align|default: 'center'
-                }
-            }
-
-            !important;
+            font-size: {{ layout.declaration_size|default:14.5 }}px !important;
+            line-height: {{ layout.declaration_line_height|default:1.6 }} !important;
+            text-align: {{ layout.declaration_align|default:'center' }} !important;
             padding: 0 12px;
         }
 
         .traveler-sig-container {
             display: flex;
-
-            justify-content: {
-                % if layout.traveler_sig_align=='right' %
-            }
-
-            flex-start {
-                % elif layout.traveler_sig_align=='center' %
-            }
-
-            center {
-                % else %
-            }
-
-            flex-end {
-                % endif %
-            }
-
-            ;
-
-            margin-top: {
-                    {
-                    layout.traveler_sig_margin_top|default: 4
-                }
-            }
-
-            px;
+            justify-content: {% if layout.traveler_sig_align == 'left' %}flex-end{% elif layout.traveler_sig_align == 'center' %}center{% else %}flex-start{% endif %} !important;
+            margin-top: {{ layout.traveler_sig_margin_top|default:4 }}px !important;
             margin-bottom: 4px;
             padding: 0 16px;
         }
 
         .traveler-sig-text {
-            font-size: {
-                    {
-                    layout.traveler_sig_size|default: 14
-                }
-            }
-
-            px;
+            font-size: {{ layout.traveler_sig_size|default:14 }}px !important;
         }
 
         /* Signatures and Copies Footer */
         .signatures-wrapper {
-            margin-top: {
-                    {
-                    layout.signatures_margin_top|default: 12
-                }
-            }
+            margin-top: {{ layout.signatures_margin_top|default:12 }}
 
             px !important;
         }
 
         .signer-box {
-            font-size: {
-                    {
-                    layout.signer_box_size|default: 15
-                }
-            }
+            font-size: {{ layout.signer_box_size|default:15 }}
 
             px !important;
             line-height: 1.35;
 
-            text-align: {
-                    {
-                    layout.signer_box_align|default: 'right'
-                }
-            }
+            text-align: {{ layout.signer_box_align|default:'right' }}
 
             !important;
         }
 
         .copies-box {
-            font-size: {
-                    {
-                    layout.copies_box_size|default: 14
-                }
-            }
+            font-size: {{ layout.copies_box_size|default:14 }}
 
             px !important;
             line-height: 1.45;
 
-            text-align: {
-                    {
-                    layout.copies_box_align|default: 'right'
-                }
-            }
+            text-align: {{ layout.copies_box_align|default:'right' }}
 
             !important;
         }
 
         .security-bottom {
-            margin-top: {
-                    {
-                    layout.security_bottom_margin_top|default: 8
-                }
-            }
+            margin-top: {{ layout.security_bottom_margin_top|default:8 }}
 
             px !important;
         }
@@ -532,29 +314,13 @@
                 box-shadow: none;
                 margin: 0;
 
-                padding: {
-                        {
-                        layout.page_padding_top|default: 16
-                    }
-                }
+                padding: {{ layout.page_padding_top|default:16 }}
 
-                mm {
-                        {
-                        layout.page_padding_horizontal|default: 20
-                    }
-                }
+                mm {{ layout.page_padding_horizontal|default:20 }}
 
-                mm {
-                        {
-                        layout.page_padding_bottom|default: 14
-                    }
-                }
+                mm {{ layout.page_padding_bottom|default:14 }}
 
-                mm {
-                        {
-                        layout.page_padding_horizontal|default: 20
-                    }
-                }
+                mm {{ layout.page_padding_horizontal|default:20 }}
 
                 mm !important;
                 width: 100%;
@@ -692,11 +458,9 @@
                     <tr>
                         <td class="label-col">تاريخ القيام &nbsp;:</td>
                         <td class="val-col">
-                            {% if movement_date %}
-                            {{ movement_date|date:"d / m / Y" }}م
-                            {% else %}
-                            &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp; {{ current_year }}م
-                            {% endif %}
+                            <span style="display: inline-flex; direction: ltr; align-items: center; font-family: inherit;">
+                                <span>{% if movement_date %}{{ movement_date|date:"Y" }}{% else %}{{ current_year }}{% endif %}</span><span>&nbsp;/&nbsp;</span><span style="display: inline-block; width: 30px;"></span><span>/&nbsp;</span><span style="display: inline-block; width: 30px;"></span>
+                            </span>
                         </td>
                     </tr>
                     <tr>
@@ -725,7 +489,7 @@
 
             <!-- Administrative Instructions -->
             <div>
-                <div class="admin-instructions-header">التعليمات الادارية</div>
+                <div class="admin-instructions-header text-center">التعليمات الادارية</div>
                 <div class="admin-instructions-body mt-1">
                     {{ admin_instructions|default:order_settings.admin_instructions }}
                 </div>
@@ -733,7 +497,7 @@
 
             <!-- Traveler's Declaration / Certificate -->
             <div>
-                <div class="declaration-header">الشهـــــــــــادة</div>
+                <div class="declaration-header text-center">الشهـــــــــــادة</div>
                 <div class="declaration-body mt-1">
                     {{ order_settings.certificate_declaration }}
                 </div>

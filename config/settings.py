@@ -249,4 +249,16 @@ MESSAGE_TAGS = {
     messages_constants.ERROR: 'danger',
 }
 
+# =====================================================================
+# إعدادات منظومة النسخ الاحتياطي والاستعادة (Backup & Restore Settings)
+# =====================================================================
+BACKUP_STORAGE_DIR = BASE_DIR / 'backups'
+BACKUP_STORAGE_DIR.mkdir(exist_ok=True)
+BACKUP_STORAGE_PROVIDER = os.getenv('BACKUP_STORAGE_PROVIDER', 'local').lower()
+BACKUP_RETENTION_COUNT = int(os.getenv('BACKUP_RETENTION_COUNT', 7))
+BACKUP_AUTO_ENABLED = os.getenv('BACKUP_AUTO_ENABLED', 'True').lower() in ('true', '1', 'yes')
+BACKUP_AUTO_FREQUENCY = os.getenv('BACKUP_AUTO_FREQUENCY', 'daily').lower()
+PG_BIN_DIR = os.getenv('PG_BIN_DIR', '')
+
+
 

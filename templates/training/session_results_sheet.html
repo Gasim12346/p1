@@ -1,193 +1,771 @@
 {% load static %}
+{% load custom_filters %}
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كشف النتيجة النهائي المعتمد - {{ session.course.name }}</title>
-    
+    <title>{{ course_full_title|default:"كشف النتيجة العام للدورة" }}</title>
+
     <!-- Bootstrap RTL CSS (Local) -->
     <link rel="stylesheet" href="{% static 'css/bootstrap.rtl.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/bootstrap-icons.min.css' %}">
 
     <style>
+        @page {
+            size: A4 landscape;
+            margin: 6mm 10mm 6mm 10mm;
+        }
+
         * {
-            font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
         }
+
         body {
-            background-color: #f8fafc;
-            color: #0f172a;
-            padding: 2rem 1rem;
+            background-color: #cbd5e1;
+            color: #000000;
+            font-family: 'Amiri', 'Traditional Arabic', 'Times New Roman', Tahoma, Arial, sans-serif;
+            margin: 0;
+            padding: 15px 10px;
+            direction: rtl;
         }
-        .sheet-container {
-            max-width: 1100px;
-            margin: 0 auto;
+
+        /* Toolbar (Hidden on Print) */
+        .no-print-toolbar {
+            max-width: 297mm;
+            margin: 0 auto 15px auto;
             background: #ffffff;
-            padding: 2.5rem;
-            border-radius: 14px;
-            box-shadow: 0 4px 25px rgba(0,0,0,0.06);
-            border: 1px solid #e2e8f0;
+            padding: 12px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.12);
+            border: 1px solid #94a3b8;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            flex-wrap: wrap;
         }
+
+        /* Screen Preview Paper Sheet */
+        .paper-sheet {
+            background: #ffffff;
+            width: 297mm;
+            min-height: 205mm;
+            margin: 0 auto 25px auto;
+            padding: 8mm 14mm 8mm 14mm;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+            border: 1px solid #94a3b8;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+        }
+
+        /* Header Hierarchy Matching Official Template Exactly */
+        .sheet-header {
+            text-align: center;
+            margin-bottom: 8px;
+        }
+
+        .sheet-header .h-confidential-top {
+            font-size: 14pt;
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            margin-bottom: 3px;
+            letter-spacing: 2px;
+        }
+
+        .sheet-header .h-dept {
+            font-size: 16pt;
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            margin-bottom: 2px;
+        }
+
+        .sheet-header .h-institute {
+            font-size: 16pt;
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            margin-bottom: 3px;
+        }
+
+        .sheet-header .h-course {
+            font-size: 15.5pt;
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            margin-bottom: 2px;
+        }
+
+        .sheet-header .h-period {
+            font-size: 14.5pt;
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            margin-bottom: 3px;
+        }
+
+        /* Table Structure (Exact 1:1 Match to Original Official Template) */
+        .sheet-table-wrap {
+            width: 100%;
+            margin-top: 2px;
+            margin-bottom: 4px;
+            flex-grow: 1;
+        }
+
+        .sheet-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: 1.8px solid #000000;
+            text-align: center;
+            font-size: 12pt;
+            line-height: 1.25;
+            color: #000000;
+        }
+
+        .sheet-table th,
+        .sheet-table td {
+            border: 1px solid #000000;
+            padding: 3px 4px;
+            vertical-align: middle;
+            color: #000000;
+        }
+
+        .sheet-table th {
+            font-weight: bold;
+            background-color: transparent;
+            font-size: 12pt;
+        }
+
+        .sheet-table .row-letters th {
+            font-size: 11pt;
+            font-weight: bold;
+            padding: 1px 3px;
+            height: 22px;
+        }
+
+        .sheet-table .data-row {
+            height: 26px;
+        }
+
+        .sheet-table .data-row td {
+            font-weight: normal;
+        }
+
+        .sheet-table .data-row td.bold-cell {
+            font-weight: bold;
+        }
+
+        /* Column Geometries matching the official photo */
+        .td-serial {
+            width: 3.5%;
+            font-weight: bold;
+        }
+
+        .td-mil-num {
+            width: 11%;
+            letter-spacing: 0.5px;
+        }
+
+        .td-rank {
+            width: 7%;
+        }
+
+        .td-name {
+            text-align: right !important;
+            padding-right: 8px !important;
+            font-weight: bold;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .td-unit {
+            width: 15%;
+            text-align: center;
+            font-size: 11pt;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .td-sub {
+            width: 6%;
+        }
+
+        .td-att {
+            width: 5.5%;
+        }
+
+        .td-tot {
+            width: 6.5%;
+            font-weight: bold;
+        }
+
+        .td-pct {
+            width: 6.5%;
+            font-weight: bold;
+        }
+
+        .td-grade {
+            width: 5%;
+            font-weight: bold;
+        }
+
+        .td-rank-pos {
+            width: 7.5%;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        /* Footer Section */
+        .sheet-footer {
+            margin-top: auto;
+            padding-top: 4px;
+            text-align: center;
+        }
+
+        .sheet-footer .page-number-text {
+            font-size: 14pt;
+            font-weight: bold;
+            margin-bottom: 2px;
+            letter-spacing: 1px;
+        }
+
+        .sheet-footer .confidential-bottom-text {
+            font-size: 14pt;
+            font-weight: bold;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+            letter-spacing: 2px;
+        }
+
+        /* Optional Signatures Block on Final Page */
+        .signatures-section {
+            display: none;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px dashed #64748b;
+        }
+
+        .signatures-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            text-align: center;
+            font-size: 12pt;
+            font-weight: bold;
+            line-height: 1.6;
+        }
+
+        .signatures-grid .sig-role {
+            margin-bottom: 35px;
+        }
+
+        /* Print Media Styles */
         @media print {
             body {
-                background: none !important;
+                background: #ffffff !important;
                 padding: 0 !important;
+                margin: 0 !important;
             }
-            .no-print {
+
+            .no-print-toolbar {
                 display: none !important;
             }
-            .sheet-container {
-                box-shadow: none !important;
+
+            .paper-sheet {
                 border: none !important;
-                padding: 0 !important;
-                max-width: 100% !important;
+                box-shadow: none !important;
+                margin: 0 !important;
+                padding: 5mm 8mm 5mm 8mm !important;
+                width: 100% !important;
+                height: 100% !important;
+                min-height: auto !important;
+                page-break-after: always;
+                break-after: page;
             }
-            @page {
-                size: A4 landscape;
-                margin: 1cm;
+
+            .paper-sheet:last-child {
+                page-break-after: auto;
+                break-after: auto;
             }
         }
     </style>
 </head>
+
 <body>
 
-    <!-- Print Control Bar -->
-    <div class="no-print text-center mb-4 d-flex justify-content-center gap-2">
-        <button onclick="window.print()" class="btn btn-primary fw-bold px-4 rounded-pill shadow-sm d-inline-flex align-items-center gap-2">
-            <i class="bi bi-printer-fill fs-5"></i>
-            <span>طباعة كشف النتيجة النهائي</span>
-        </button>
-        <button onclick="window.close()" class="btn btn-outline-secondary rounded-pill px-4">
-            إغلاق
-        </button>
+    <!-- Toolbar (No-Print) -->
+    <div class="no-print-toolbar">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-dark px-3 py-2 fs-6">
+                <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>
+                الكشف العام للنتيجة
+            </span>
+            <span class="text-muted small">
+                مطابق 1:1 للنموذج الرسمي المعتمد (إجمالي الدارسين: <strong class="text-dark">{{ total_enrollments }}</strong>)
+            </span>
+        </div>
+
+        <!-- Controls: Numbers mode, Grade display, Rows per page, Signatures toggle -->
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            
+            <!-- أرقام مشرقية / مغربية -->
+            <button type="button" class="btn btn-sm btn-outline-dark fw-bold" id="btnToggleNumbers" onclick="toggleNumberMode()" title="التبديل بين الأرقام المشرقية (١، ٢، ٣) والعادية (1, 2, 3)">
+                <i class="bi bi-123"></i>
+                <span id="lblNumberMode">الأرقام: مشرقية (١، ٢، ٣)</span>
+            </button>
+
+            <!-- صيغة التقدير (رمز أ/ب/ج أو التقدير الكامل) -->
+            <button type="button" class="btn btn-sm btn-outline-dark fw-bold" id="btnToggleGrade" onclick="toggleGradeMode()" title="التبديل بين رمز التقدير (أ، ب، ج) والتقدير الكامل (ممتاز، جيد جداً...)">
+                <i class="bi bi-award"></i>
+                <span id="lblGradeMode">التقدير: رمز (أ، ب، ج)</span>
+            </button>
+
+            <!-- عدد الصفوف في الصفحة -->
+            <div class="d-inline-flex align-items-center gap-1 bg-light border rounded px-2 py-1">
+                <label for="rowsPerPageSelect" class="small fw-bold text-muted mb-0">صفوف الصفحة:</label>
+                <select id="rowsPerPageSelect" class="form-select form-select-sm border-0 bg-transparent fw-bold" style="width: 75px;" onchange="changeRowsPerPage(this.value)">
+                    <option value="12" selected>12</option>
+                    <option value="10">10</option>
+                    <option value="14">14</option>
+                    <option value="15">15</option>
+                    <option value="999">الكل</option>
+                </select>
+            </div>
+
+            <!-- إظهار التوقيعات -->
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" id="btnToggleSignatures" onclick="toggleSignatures()">
+                <i class="bi bi-pen"></i>
+                <span>التوقيعات</span>
+            </button>
+
+            <!-- زر الطباعة -->
+            <button type="button" onclick="window.print()" class="btn btn-primary fw-bold px-4 py-2 rounded-3 shadow-sm d-inline-flex align-items-center gap-2">
+                <i class="bi bi-printer-fill fs-5"></i>
+                <span>طباعة الكشف</span>
+            </button>
+
+            <!-- زر إغلاق -->
+            <button type="button" onclick="window.close()" class="btn btn-light border fw-bold px-3 py-2 rounded-3 text-secondary">
+                <i class="bi bi-x-lg"></i>
+                <span>إغلاق</span>
+            </button>
+        </div>
     </div>
 
-    <!-- Official Results Sheet Container -->
-    <div class="sheet-container">
-        
-        <!-- Header -->
-        <div class="row align-items-center pb-3 mb-3 border-bottom border-2 border-dark">
-            <div class="col-4 text-start">
-                <h6 class="fw-bold mb-1">منظومة التعليم والتدريب</h6>
-                <div class="small text-muted">معهد التدريب التخصصي</div>
-                <div class="small text-muted">شعبة شؤون الدارسين والامتحانات</div>
-            </div>
-            <div class="col-4 text-center">
-                <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light border p-3 mb-1">
-                    <i class="bi bi-shield-check text-primary fs-3"></i>
-                </div>
-                <h5 class="fw-bold text-dark mb-0">كشف النتيجة والدرجات النهائي</h5>
-            </div>
-            <div class="col-4 text-end">
-                <small class="text-muted d-block font-monospace">رقم الكشف: RES-{{ session.id }}-2026</small>
-                <small class="text-muted d-block">التاريخ: {% now "Y-m-d" %}</small>
-                <span class="badge bg-success bg-opacity-15 text-success border border-success border-opacity-25 mt-1">كشف معتمد ورسمي</span>
-            </div>
-        </div>
+    <!-- Container for Rendered Sheets -->
+    <div id="sheetsContainer">
+        {% for page in pages %}
+        <div class="paper-sheet" data-page-num="{{ page.page_number }}" data-total-pages="{{ page.total_pages }}">
 
-        <!-- Course Meta Info -->
-        <div class="bg-light p-3 rounded-3 mb-4 border">
-            <div class="row g-2 text-center small">
-                <div class="col-md-3 text-md-start">
-                    <span class="text-muted">اسم الدورة:</span>
-                    <strong class="text-dark d-block fs-6">{{ session.course.name }}</strong>
-                </div>
-                <div class="col-md-3">
-                    <span class="text-muted">تصنيف الدورة:</span>
-                    <strong class="text-primary d-block">{{ session.course.category.name }}</strong>
-                </div>
-                <div class="col-md-3">
-                    <span class="text-muted">رقم الدفعة:</span>
-                    <strong class="text-dark d-block">{{ session.session_code }}</strong>
-                </div>
-                <div class="col-md-3 text-md-end">
-                    <span class="text-muted">فترة الانعقاد:</span>
-                    <strong class="text-dark d-block">{{ session.start_date|date:"Y-m-d" }} إلى {{ session.end_date|date:"Y-m-d" }}</strong>
-                </div>
+            <!-- Header Matching Original Image -->
+            <div class="sheet-header">
+                <div class="h-confidential-top" contenteditable="true" spellcheck="false">ســــري</div>
+                <div class="h-dept" contenteditable="true" spellcheck="false">{{ dept_name }}</div>
+                <div class="h-institute" contenteditable="true" spellcheck="false">{{ institute_name }}</div>
+                <div class="h-course" contenteditable="true" spellcheck="false">{{ course_full_title }}</div>
+                {% if period_text %}
+                <div class="h-period" contenteditable="true" spellcheck="false">{{ period_text }}</div>
+                {% endif %}
             </div>
-        </div>
 
-        <!-- Results Table -->
-        <div class="table-responsive mb-4">
-            <table class="table table-bordered table-sm text-center align-middle mb-0 font-monospace" style="font-size: 0.88rem;">
-                <thead class="bg-light align-middle text-dark">
-                    <tr>
-                        <th rowspan="2" style="width: 4%;">#</th>
-                        <th rowspan="2" style="width: 10%;">النمرة</th>
-                        <th rowspan="2" style="width: 22%;">الرتبة والاسم والوحدة</th>
-                        {% for sub in subjects %}
-                            <th>
-                                <div>{{ sub.name }}</div>
-                                <small class="text-muted">({{ sub.max_grade|natural_number }})</small>
-                            </th>
-                        {% endfor %}
-                        <th>
-                            <div>الضبط والربط</div>
-                            <small class="text-muted">({{ session.attendance_max_grade|natural_number }})</small>
-                        </th>
-                        <th rowspan="2" class="bg-light">المجموع ({{ session.total_possible_score|natural_number }})</th>
-                        <th rowspan="2" class="bg-light">النسبة (%)</th>
-                        <th rowspan="2" class="bg-light">التقدير العام</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for en in enrollments %}
+            <!-- The Table -->
+            <div class="sheet-table-wrap">
+                <table class="sheet-table">
+                    <thead>
+                        <!-- Header Row 1 -->
                         <tr>
-                            <td>{{ forloop.counter }}</td>
-                            <td><strong>{{ en.trainee.military_number }}</strong></td>
-                            <td class="text-start">
-                                <strong>{{ en.current_rank }} / {{ en.trainee.name }}</strong>
-                                <small class="text-muted d-block font-sans-serif">{{ en.current_unit }}</small>
-                            </td>
+                            <th rowspan="2" class="td-serial">م</th>
+                            <th rowspan="2" class="td-mil-num">النمرة</th>
+                            <th rowspan="2" class="td-rank">الرتبة</th>
+                            <th rowspan="2" class="td-name text-center">الاســـــم</th>
+                            <th rowspan="2" class="td-unit">الوحــــدة</th>
+                            <th colspan="{{ subjects|length }}" class="td-subjects-group">المـــــــــــــــــــــــــواد</th>
+                            <th rowspan="2" class="td-att">المواظبة</th>
+                            <th rowspan="2" class="td-tot">المجموع</th>
+                            <th rowspan="2" class="td-pct">النسبة</th>
+                            <th rowspan="2" class="td-grade">التقدير</th>
+                            <th rowspan="2" class="td-rank-pos">الترتيب</th>
+                        </tr>
+                        <!-- Header Row 2: Subject Names -->
+                        <tr>
                             {% for sub in subjects %}
-                                <td>
-                                    {% for gid, score in grades_map.items %}
-                                        {% if gid == en.id %}
-                                            {% for sid, sc in score.items %}
-                                                {% if sid == sub.id %}{{ sc }}{% endif %}
-                                            {% endfor %}
-                                        {% endif %}
-                                    {% endfor %}
-                                </td>
+                            <th class="td-sub">{{ sub.name }}</th>
                             {% endfor %}
-                            <td>{% if en.is_graded %}{{ en.attendance_score|natural_number }}{% else %}-{% endif %}</td>
-                            <td><strong class="text-dark">{% if en.is_graded %}{{ en.total_score|natural_number }}{% else %}-{% endif %}</strong></td>
-                            <td><strong class="text-primary">{% if en.is_graded %}{{ en.percentage|natural_number }}%{% else %}-{% endif %}</strong></td>
-                            <td>
-                                <strong>{% if en.is_graded %}{{ en.grade_label }}{% else %}<span class="text-muted small">غير مكتمل</span>{% endif %}</strong>
-                            </td>
                         </tr>
-                    {% empty %}
+                        <!-- Header Row 3: Alphabetical Letters Indexing (أ، ب، ج، د، هـ، و، ز، ح، ط، ي، ك، ل، م، ن) -->
+                        <tr class="row-letters">
+                            <th>({{ col_letters.index }})</th>
+                            <th>({{ col_letters.mil_no }})</th>
+                            <th>({{ col_letters.rank }})</th>
+                            <th>({{ col_letters.name }})</th>
+                            <th>({{ col_letters.unit }})</th>
+                            {% for s in subjects_with_letters %}
+                            <th>({{ s.letter }})</th>
+                            {% endfor %}
+                            <th>({{ col_letters.attendance }})</th>
+                            <th>({{ col_letters.total }})</th>
+                            <th>({{ col_letters.percentage }})</th>
+                            <th>({{ col_letters.grade }})</th>
+                            <th>({{ col_letters.ranking }})</th>
+                        </tr>
+                    </thead>
+                    <tbody class="sheet-table-body">
+                        {% for row in page.rows %}
+                        <tr class="data-row">
+                            <td class="td-serial num-cell">{{ row.serial }}</td>
+                            <td class="td-mil-num num-cell">{{ row.military_number }}</td>
+                            <td class="td-rank">{{ row.rank }}</td>
+                            <td class="td-name">{{ row.name }}</td>
+                            <td class="td-unit">{{ row.unit }}</td>
+                            
+                            {% for sc in row.subject_scores %}
+                            <td class="td-sub num-cell">{% if sc is not None %}{{ sc|natural_number }}{% else %}-{% endif %}</td>
+                            {% endfor %}
+
+                            <td class="td-att num-cell">{% if row.is_graded and row.attendance_score is not None %}{{ row.attendance_score|natural_number }}{% else %}-{% endif %}</td>
+                            <td class="td-tot num-cell bold-cell">{% if row.is_graded and row.total_score is not None %}{{ row.total_score|natural_number }}{% else %}-{% endif %}</td>
+                            <td class="td-pct num-cell bold-cell">{% if row.is_graded and row.percentage is not None %}{{ row.percentage|natural_number }}{% else %}-{% endif %}</td>
+                            <td class="td-grade bold-cell grade-cell">{{ row.grade_short }}</td>
+                            <td class="td-rank-pos bold-cell rank-cell">{{ row.ranking }}</td>
+                        </tr>
+                        {% empty %}
                         <tr>
-                            <td colspan="{{ subjects|length|add:6 }}" class="py-4 text-muted">
-                                لا توجد درجات مرصودة حتى الآن.
+                            <td colspan="{{ subjects|length|add:7 }}" class="text-center py-4 text-muted fw-bold">
+                                لا يوجد دارسون مسجلون في هذه الدورة حتى الآن.
                             </td>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
 
-        <!-- Official Signatures Footer -->
-        <div class="row pt-4 mt-4 border-top text-center">
-            <div class="col-4">
-                <p class="fw-bold mb-1">ضابط شؤون الامتحانات والرصد</p>
-                <div style="height: 45px;"></div>
-                <small class="text-muted">التوقيع: ............................</small>
+            <!-- Optional Signatures (Appears on last page when toggled) -->
+            <div class="signatures-section {% if page.is_last %}signatures-on-last{% endif %}">
+                <div class="signatures-grid">
+                    <div>
+                        <div class="sig-role">ضابط شؤون الامتحانات والرصد</div>
+                        <div class="sig-line">....................................</div>
+                    </div>
+                    <div>
+                        <div class="sig-role">رئيس جناح التعليم والتدريب</div>
+                        <div class="sig-line">
+                            {{ cert_settings.right_signer_rank|default:"مقدم مهندس ركن" }} / {{ cert_settings.right_signer_name|default:"وليد عادل جاه الله" }}
+                        </div>
+                    </div>
+                    <div>
+                        <div class="sig-role">قائد معهد نظم المعلومات والإحصاء</div>
+                        <div class="sig-line">
+                            {{ cert_settings.left_signer_rank|default:"عقيد مهندس" }} / {{ cert_settings.left_signer_name|default:"المعز علي محمد خير" }}
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="col-4">
-                <p class="fw-bold mb-1">رئيس جناح التعليم والتدريب</p>
-                <div style="height: 45px;"></div>
-                <small class="text-muted">التوقيع: ............................</small>
-            </div>
-            <div class="col-4">
-                <p class="fw-bold mb-1">قائد معهد التدريب التخصصي</p>
-                <div style="height: 45px;"></div>
-                <small class="text-muted">التوقيع والاعتماد: ............................</small>
-            </div>
-        </div>
 
+            <!-- Footer Matching Original Image -->
+            <div class="sheet-footer">
+                <div class="page-number-text">
+                    (<span class="curr-p num-cell">{{ page.page_number }}</span> من <span class="total-p num-cell">{{ page.total_pages }}</span>)
+                </div>
+                <div class="confidential-bottom-text" contenteditable="true" spellcheck="false">ســــري</div>
+            </div>
+
+        </div>
+        {% endfor %}
     </div>
 
+    <!-- Client-Side Script for Dynamic Formatting, Numeral Conversion and Paging -->
+    <script>
+        const rawTrainees = {{ trainees_json|safe }};
+
+        const subjectNames = [
+            {% for sub in subjects %}
+            "{{ sub.name|escapejs }}",
+            {% endfor %}
+        ];
+
+        const colLetters = {
+            index: "{{ col_letters.index }}",
+            mil_no: "{{ col_letters.mil_no }}",
+            rank: "{{ col_letters.rank }}",
+            name: "{{ col_letters.name }}",
+            unit: "{{ col_letters.unit }}",
+            subjects: [
+                {% for s in subjects_with_letters %}
+                "{{ s.letter }}",
+                {% endfor %}
+            ],
+            attendance: "{{ col_letters.attendance }}",
+            total: "{{ col_letters.total }}",
+            percentage: "{{ col_letters.percentage }}",
+            grade: "{{ col_letters.grade }}",
+            ranking: "{{ col_letters.ranking }}"
+        };
+
+        const deptName = "{{ dept_name|escapejs }}";
+        const instituteName = "{{ institute_name|escapejs }}";
+        const courseFullTitle = "{{ course_full_title|escapejs }}";
+        const periodText = "{{ period_text|escapejs }}";
+
+        let currentRowsPerPage = 12;
+        let isEasternNumbers = true; // الافتراضي: أرقام مشرقية (١، ٢، ٣) كما بالصورة
+        let isGradeShort = true;     // الافتراضي: رمز الحرف (أ، ب، ج) كما بالصورة
+        let showSignatures = false;
+
+        // خريطة تحويل الأرقام المشرقية
+        const easternDigits = {'0':'٠','1':'١','2':'٢','3':'٣','4':'٤','5':'٥','6':'٦','7':'٧','8':'٨','9':'٩','.':','};
+        const westernDigits = {'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9',',':'.'};
+
+        function toEastern(val) {
+            if (val === null || val === undefined || val === '') return '';
+            return String(val).replace(/[0-9.]/g, c => easternDigits[c] || c);
+        }
+
+        function toWestern(val) {
+            if (val === null || val === undefined || val === '') return '';
+            return String(val).replace(/[٠-٩,]/g, c => westernDigits[c] || c);
+        }
+
+        function formatNumber(val) {
+            if (val === null || val === undefined || val === '') return '-';
+            // إزالة الأصفار العشرية الزائدة
+            let n = typeof val === 'number' ? (Number.isInteger(val) ? val.toString() : val.toFixed(1)) : String(val);
+            if (n.endsWith('.0')) n = n.slice(0, -2);
+            return isEasternNumbers ? toEastern(n) : n;
+        }
+
+        // حساب رمز التقدير المختصر
+        function getGradeShort(pct) {
+            if (pct === null || pct === undefined || isNaN(pct)) return '-';
+            const p = parseFloat(pct);
+            if (p >= 85) return 'أ';
+            if (p >= 75) return 'ب';
+            if (p >= 65) return 'ج';
+            if (p >= 50) return 'د';
+            return 'راسب';
+        }
+
+        // حساب الترتيب العسكري مع المشترك (م)
+        const ORDINAL_ARABIC = {
+            1: 'الأول', 2: 'الثاني', 3: 'الثالث', 4: 'الرابع', 5: 'الخامس',
+            6: 'السادس', 7: 'السابع', 8: 'الثامن', 9: 'التاسع', 10: 'العاشر'
+        };
+
+        function computeRanks(list) {
+            return list.map((t, idx) => {
+                if (!t.is_graded || t.total_score === null || t.total_score === undefined) return '-';
+                const score = parseFloat(t.total_score);
+                const higherCount = list.filter(o => o.is_graded && o.total_score !== null && parseFloat(o.total_score) > score).length;
+                const actualPos = higherCount + 1;
+                const isSubsequentTie = list.slice(0, idx).some(o => o.is_graded && o.total_score !== null && parseFloat(o.total_score) === score);
+                
+                let base;
+                if (actualPos <= 10) {
+                    base = ORDINAL_ARABIC[actualPos] || String(actualPos);
+                } else {
+                    base = isEasternNumbers ? toEastern(actualPos) : String(actualPos);
+                }
+                return isSubsequentTie ? `${base} م` : base;
+            });
+        }
+
+        // إعادة توليد الصفحات بالكامل
+        function renderSheets() {
+            const container = document.getElementById('sheetsContainer');
+            if (!container) return;
+
+            const ranks = computeRanks(rawTrainees);
+            const totalItems = rawTrainees.length;
+            const rpp = currentRowsPerPage >= 999 ? Math.max(1, totalItems) : currentRowsPerPage;
+            const totalPages = Math.max(1, Math.ceil(totalItems / rpp));
+
+            let html = '';
+
+            for (let pIdx = 0; pIdx < totalPages; pIdx++) {
+                const pageNum = pIdx + 1;
+                const isLast = (pageNum === totalPages);
+                const start = pIdx * rpp;
+                const slice = rawTrainees.slice(start, start + rpp);
+
+                html += `
+                <div class="paper-sheet" data-page-num="${pageNum}" data-total-pages="${totalPages}">
+                    <!-- Header -->
+                    <div class="sheet-header">
+                        <div class="h-confidential-top" contenteditable="true" spellcheck="false">ســــري</div>
+                        <div class="h-dept" contenteditable="true" spellcheck="false">${deptName}</div>
+                        <div class="h-institute" contenteditable="true" spellcheck="false">${instituteName}</div>
+                        <div class="h-course" contenteditable="true" spellcheck="false">${courseFullTitle}</div>
+                        ${periodText ? `<div class="h-period" contenteditable="true" spellcheck="false">${isEasternNumbers ? toEastern(periodText) : periodText}</div>` : ''}
+                    </div>
+
+                    <!-- Table -->
+                    <div class="sheet-table-wrap">
+                        <table class="sheet-table">
+                            <thead>
+                                <tr>
+                                    <th rowspan="2" class="td-serial">م</th>
+                                    <th rowspan="2" class="td-mil-num">النمرة</th>
+                                    <th rowspan="2" class="td-rank">الرتبة</th>
+                                    <th rowspan="2" class="td-name text-center">الاســـــم</th>
+                                    <th rowspan="2" class="td-unit">الوحــــدة</th>
+                                    <th colspan="${subjectNames.length}" class="td-subjects-group">المـــــــــــــــــــــــــواد</th>
+                                    <th rowspan="2" class="td-att">المواظبة</th>
+                                    <th rowspan="2" class="td-tot">المجموع</th>
+                                    <th rowspan="2" class="td-pct">النسبة</th>
+                                    <th rowspan="2" class="td-grade">التقدير</th>
+                                    <th rowspan="2" class="td-rank-pos">الترتيب</th>
+                                </tr>
+                                <tr>
+                                    ${subjectNames.map(s => `<th class="td-sub">${s}</th>`).join('')}
+                                </tr>
+                                <tr class="row-letters">
+                                    <th>(${colLetters.index})</th>
+                                    <th>(${colLetters.mil_no})</th>
+                                    <th>(${colLetters.rank})</th>
+                                    <th>(${colLetters.name})</th>
+                                    <th>(${colLetters.unit})</th>
+                                    ${colLetters.subjects.map(l => `<th>(${l})</th>`).join('')}
+                                    <th>(${colLetters.attendance})</th>
+                                    <th>(${colLetters.total})</th>
+                                    <th>(${colLetters.percentage})</th>
+                                    <th>(${colLetters.grade})</th>
+                                    <th>(${colLetters.ranking})</th>
+                                </tr>
+                            </thead>
+                            <tbody class="sheet-table-body">
+                `;
+
+                slice.forEach((t, rIdx) => {
+                    const globalIdx = start + rIdx;
+                    const rankStr = ranks[globalIdx] || '-';
+                    const gradeVal = isGradeShort ? getGradeShort(t.percentage) : (t.grade_full || getGradeShort(t.percentage));
+
+                    html += `
+                        <tr class="data-row">
+                            <td class="td-serial num-cell">${formatNumber(t.serial)}</td>
+                            <td class="td-mil-num num-cell">${formatNumber(t.military_number)}</td>
+                            <td class="td-rank">${t.rank || ''}</td>
+                            <td class="td-name">${t.name || ''}</td>
+                            <td class="td-unit">${t.unit || ''}</td>
+                    `;
+
+                    // الدرجات للمواد
+                    for (let sIdx = 0; sIdx < subjectNames.length; sIdx++) {
+                        const sc = (t.subject_scores && t.subject_scores[sIdx] !== undefined) ? t.subject_scores[sIdx] : null;
+                        html += `<td class="td-sub num-cell">${formatNumber(sc)}</td>`;
+                    }
+
+                    html += `
+                            <td class="td-att num-cell">${formatNumber(t.attendance_score)}</td>
+                            <td class="td-tot num-cell bold-cell">${formatNumber(t.total_score)}</td>
+                            <td class="td-pct num-cell bold-cell">${formatNumber(t.percentage)}</td>
+                            <td class="td-grade bold-cell">${gradeVal}</td>
+                            <td class="td-rank-pos bold-cell">${rankStr}</td>
+                        </tr>
+                    `;
+                });
+
+                if (slice.length === 0) {
+                    html += `
+                        <tr>
+                            <td colspan="${subjectNames.length + 7}" class="text-center py-4 text-muted fw-bold">
+                                لا يوجد دارسون مسجلون في هذه الدورة
+                            </td>
+                        </tr>
+                    `;
+                }
+
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Signatures Section (Optional on Last Page) -->
+                    <div class="signatures-section" style="${showSignatures && isLast ? 'display: block;' : 'display: none;'}">
+                        <div class="signatures-grid">
+                            <div>
+                                <div class="sig-role">ضابط شؤون الامتحانات والرصد</div>
+                                <div class="sig-line">....................................</div>
+                            </div>
+                            <div>
+                                <div class="sig-role">رئيس جناح التعليم والتدريب</div>
+                                <div class="sig-line">{{ cert_settings.right_signer_rank|default:"مقدم مهندس ركن" }} / {{ cert_settings.right_signer_name|default:"وليد عادل جاه الله" }}</div>
+                            </div>
+                            <div>
+                                <div class="sig-role">قائد معهد نظم المعلومات والإحصاء</div>
+                                <div class="sig-line">{{ cert_settings.left_signer_rank|default:"عقيد مهندس" }} / {{ cert_settings.left_signer_name|default:"المعز علي محمد خير" }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer -->
+                    <div class="sheet-footer">
+                        <div class="page-number-text">
+                            (${formatNumber(pageNum)} من ${formatNumber(totalPages)})
+                        </div>
+                        <div class="confidential-bottom-text" contenteditable="true" spellcheck="false">ســــري</div>
+                    </div>
+
+                </div>
+                `;
+            }
+
+            container.innerHTML = html;
+        }
+
+        // تبديل الأرقام المشرقية / العادية
+        function toggleNumberMode() {
+            isEasternNumbers = !isEasternNumbers;
+            const lbl = document.getElementById('lblNumberMode');
+            if (lbl) {
+                lbl.textContent = isEasternNumbers ? 'الأرقام: مشرقية (١، ٢، ٣)' : 'الأرقام: عادية (1, 2, 3)';
+            }
+            renderSheets();
+        }
+
+        // تبديل صيغة التقدير
+        function toggleGradeMode() {
+            isGradeShort = !isGradeShort;
+            const lbl = document.getElementById('lblGradeMode');
+            if (lbl) {
+                lbl.textContent = isGradeShort ? 'التقدير: رمز (أ، ب، ج)' : 'التقدير: كامل (ممتاز، جيد جداً)';
+            }
+            renderSheets();
+        }
+
+        // تغيير عدد الصفوف في الصفحة
+        function changeRowsPerPage(val) {
+            currentRowsPerPage = parseInt(val, 10) || 12;
+            renderSheets();
+        }
+
+        // إظهار / إخفاء التوقيعات
+        function toggleSignatures() {
+            showSignatures = !showSignatures;
+            const btn = document.getElementById('btnToggleSignatures');
+            if (btn) {
+                if (showSignatures) {
+                    btn.classList.remove('btn-outline-secondary');
+                    btn.classList.add('btn-secondary');
+                } else {
+                    btn.classList.remove('btn-secondary');
+                    btn.classList.add('btn-outline-secondary');
+                }
+            }
+            renderSheets();
+        }
+
+        // التشغيل التلقائي عند التحميل الأولي
+        document.addEventListener('DOMContentLoaded', function () {
+            renderSheets();
+        });
+    </script>
 </body>
 </html>

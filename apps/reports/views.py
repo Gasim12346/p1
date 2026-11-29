@@ -19,7 +19,8 @@ from apps.core.permissions import (
     is_super_admin_user, super_admin_required,
     is_admin_user, admin_access_required, admin_required,
     is_registrar_user, registrar_required,
-    is_supervisor_user, is_instructor_user, get_user_instructor
+    is_supervisor_user, is_instructor_user, get_user_instructor,
+    has_permission
 )
 from training.models import (
     Institute, Instructor, SessionSubjectInstructor,
@@ -47,8 +48,8 @@ def admin_report_print_view(request):
     التقرير الإحصائي والتحليلي العام لمؤشرات التدريب والنتائج - جاهز للطباعة الرسمية
     يدعم الفلترة اللحظية وفق النطاق الزمني والخيارات المحددة في قسم التقارير الشاملة
     """
-    if not (is_admin_user(request.user) or is_supervisor_user(request.user) or is_registrar_user(request.user)):
-        messages.error(request, 'عذراً، هذا التقرير مخصص للإدارة وهيئة القيادة والتسجيل فقط.')
+    if not has_permission(request.user, 'reports', 'print'):
+        messages.error(request, 'عذراً، حسابك لا يملك صلاحية معاينة وطباعة التقرير الرسمي.')
         return redirect('training:home')
 
     cert_settings = CertificateSettings.get_settings(institute=request.institute)
@@ -446,8 +447,8 @@ def reports_hub_view(request):
     قسم التقارير الشاملة:
     عرض وتخصيص واستخراج التقارير مع فلترة متقدمة ونطاق زمني (افتراضياً آخر 3 شهور)
     """
-    if not (is_admin_user(request.user) or is_supervisor_user(request.user) or is_registrar_user(request.user)):
-        messages.error(request, 'عذراً، هذا القسم مخصص للإدارة وهيئة القيادة والتسجيل فقط.')
+    if not has_permission(request.user, 'reports', 'view'):
+        messages.error(request, 'عذراً، حسابك لا يملك صلاحية الدخول إلى قسم التقارير الشاملة.')
         return redirect('training:home')
 
     # خيارات الفلترة المتاحة
@@ -588,8 +589,8 @@ def reports_export_excel_view(request):
     """
     تصدير التقرير المفلتر مباشرة كملف إكسل منسق بالكامل (Excel .xlsx)
     """
-    if not (is_admin_user(request.user) or is_supervisor_user(request.user) or is_registrar_user(request.user)):
-        messages.error(request, 'عذراً، غير مصرح لك بتصدير التقارير.')
+    if not has_permission(request.user, 'reports', 'excel'):
+        messages.error(request, 'عذراً، حسابك لا يملك صلاحية تصدير تقارير Excel.')
         return redirect('training:home')
 
     try:

@@ -215,6 +215,49 @@
 
     <!-- Bootstrap Bundle with Popper JS -->
     <script src="{% static 'js/bootstrap.bundle.min.js' %}"></script>
+    
+    <!-- Auto-dismiss alerts after 5 seconds -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const alerts = document.querySelectorAll('.alert.alert-dismissible');
+            alerts.forEach(function(alert) {
+                let dismissTimer;
+                const startDismissTimer = function() {
+                    dismissTimer = setTimeout(function() {
+                        if (!document.body.contains(alert)) return;
+                        alert.style.transition = 'opacity 0.5s ease, transform 0.5s ease, max-height 0.5s ease, margin 0.5s ease, padding 0.5s ease';
+                        alert.style.overflow = 'hidden';
+                        alert.style.opacity = '0';
+                        alert.style.transform = 'translateY(-10px)';
+                        setTimeout(function() {
+                            const parent = alert.parentElement;
+                            alert.remove();
+                            if (parent && parent.querySelectorAll('.alert').length === 0 && (parent.classList.contains('messages-container') || parent.classList.contains('mb-4'))) {
+                                parent.remove();
+                            }
+                        }, 500);
+                    }, 5000);
+                };
+
+                startDismissTimer();
+
+                alert.addEventListener('mouseenter', function() {
+                    clearTimeout(dismissTimer);
+                });
+
+                alert.addEventListener('mouseleave', function() {
+                    startDismissTimer();
+                });
+
+                alert.addEventListener('closed.bs.alert', function() {
+                    const parent = alert.parentElement;
+                    if (parent && parent.querySelectorAll('.alert').length === 0 && (parent.classList.contains('messages-container') || parent.classList.contains('mb-4'))) {
+                        parent.remove();
+                    }
+                });
+            });
+        });
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -56,10 +56,12 @@
                                 <i class="bi bi-mortarboard-fill me-1"></i> سجلات الدورات التدريبية
                                 <span class="badge {% if session_record_type != 'placement' %}bg-white text-primary{% else %}bg-secondary text-white{% endif %} rounded-pill ms-1">{{ sessions|length }}</span>
                             </a>
+                            {% if user_perms.placement_exams.view or user_perms.placement_exams.grade or user_perms.placement_exams.approve %}
                             <a href="{% url 'training:results_center' %}?tab=sessions&session_record_type=placement" class="btn {% if session_record_type == 'placement' %}btn-primary active fw-bold text-white{% else %}btn-light border text-dark{% endif %} rounded-pill px-3 shadow-none">
                                 <i class="bi bi-award-fill me-1"></i> سجلات امتحانات تحديد المستوى
                                 <span class="badge {% if session_record_type == 'placement' %}bg-white text-primary{% else %}bg-primary text-white{% endif %} rounded-pill ms-1">{{ placement_orders|length }}</span>
                             </a>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -317,13 +319,17 @@
                                     </td>
                                     <td class="text-center">
                                         <div class="btn-group" role="group">
+                                            {% if user_perms.placement_exams.grade or user_perms.placement_exams.approve or user_perms.placement_exams.view %}
                                             <a href="{% url 'training:placement_results_entry' exam.id %}?from=sessions" class="btn btn-sm btn-primary fw-bold px-3 py-1 rounded-2 me-1 d-inline-flex align-items-center gap-1 shadow-sm">
                                                 <i class="bi bi-pencil-square"></i>
                                                 <span>رصد الدرجات</span>
                                             </a>
+                                            {% endif %}
+                                            {% if user_perms.placement_exams.sheet %}
                                             <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank" class="btn btn-sm btn-outline-secondary px-2 py-1 rounded-2" title="طباعة كشف النتيجة العام">
                                                 <i class="bi bi-printer"></i>
                                             </a>
+                                            {% endif %}
                                         </div>
                                     </td>
                                 </tr>
@@ -475,9 +481,9 @@
                     </div>
 
                     <div class="d-flex flex-wrap gap-2">
-                        <a href="{% url 'training:session_discipline_attendance' selected_archive_session.id %}" class="btn btn-success fw-bold rounded-3 px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
-                            <i class="bi bi-calendar-check"></i>
-                            <span>رصد الحضور والضبط</span>
+                        <a href="{% url 'training:session_discipline_attendance' selected_archive_session.id %}" class="btn btn-secondary fw-bold rounded-3 px-3 py-2 d-inline-flex align-items-center gap-1 shadow-sm">
+                            <i class="bi bi-lock-fill"></i>
+                            <span>سجل الحضور والضبط (مقفل)</span>
                         </a>
                         <a href="{% url 'training:session_results_sheet' selected_archive_session.id %}" target="_blank" class="btn btn-warning text-dark fw-bold rounded-3 px-3 shadow-sm d-inline-flex align-items-center gap-1">
                             <i class="bi bi-printer-fill"></i>
@@ -706,10 +712,12 @@
                                     <i class="bi bi-mortarboard-fill me-1"></i> الدورات التدريبية المعتمدة
                                     <span class="badge {% if archive_record_type != 'placement' %}bg-dark text-white{% else %}bg-secondary text-white{% endif %} rounded-pill ms-1">{{ archive_sessions|length }}</span>
                                 </a>
+                                {% if user_perms.placement_exams.view or user_perms.placement_exams.grade or user_perms.placement_exams.approve %}
                                 <a href="{% url 'training:results_center' %}?tab=archive&archive_record_type=placement" class="btn {% if archive_record_type == 'placement' %}btn-warning text-dark active fw-bold{% else %}btn-light border text-dark{% endif %} rounded-pill px-3 shadow-none">
                                     <i class="bi bi-award-fill me-1"></i> امتحانات تحديد المستوى المعتمدة
                                     <span class="badge {% if archive_record_type == 'placement' %}bg-dark text-white{% else %}bg-warning text-dark{% endif %} rounded-pill ms-1">{{ archive_placement_orders|length }}</span>
                                 </a>
+                                {% endif %}
                             </div>
                         </div>
                     </div>
@@ -970,13 +978,17 @@
                                         </td>
                                         <td class="text-center">
                                             <div class="d-inline-flex align-items-center gap-1" onclick="event.stopPropagation();">
+                                                {% if user_perms.placement_exams.view or user_perms.placement_exams.grade or user_perms.placement_exams.approve %}
                                                 <a href="{% url 'training:placement_results_entry' exam.id %}?from=archive" class="btn btn-sm btn-primary fw-bold px-3 py-1 rounded-2 shadow-sm d-inline-flex align-items-center gap-1" title="عرض تفاصيل الامتحان">
                                                     <i class="bi bi-eye"></i>
                                                     <span>عرض التفاصيل</span>
                                                 </a>
+                                                {% endif %}
+                                                {% if user_perms.placement_exams.sheet %}
                                                 <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank" class="btn btn-sm btn-outline-secondary px-2 py-1 rounded-2" title="طباعة كشف النتيجة المعتمد">
                                                     <i class="bi bi-printer"></i>
                                                 </a>
+                                                {% endif %}
                                             </div>
                                         </td>
                                     </tr>

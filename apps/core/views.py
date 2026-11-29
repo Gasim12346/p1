@@ -416,6 +416,33 @@ def admin_dashboard_view(request):
     activity_logs = list(activity_qs[:300])
     activity_users_list = User.objects.filter(profile__institute=request.institute).order_by('username') if request.institute else User.objects.all().order_by('username')
 
+    # 9. منظومة النسخ الاحتياطي والاستعادة الذكية (Backup & Restore System)
+    try:
+        from apps.core.backup.storage import get_storage_provider
+        from apps.core.backup.service import BackupService
+        from apps.core.backup.scheduler import get_auto_backup_scheduler
+
+        backup_storage = get_storage_provider()
+        backup_scheduler = get_auto_backup_scheduler()
+        backup_service = BackupService(backup_storage)
+
+        # فحص ذكي: هل حان موعد النسخة التلقائية؟
+        try:
+            backup_scheduler.check_and_run_if_due()
+        except Exception as _b_err:
+            logger.debug(f"فحص النسخ التلقائي في الداشبورد: {_b_err}")
+
+        backups_list = backup_storage.list_backups()
+        backup_stats = backup_storage.get_stats()
+        backup_schedule_cfg = backup_scheduler.get_config()
+        exportable_tables = backup_service.get_available_tables_for_export()
+    except Exception as e:
+        logger.error(f"خطأ في تهيئة منظومة النسخ الاحتياطي بالداشبورد: {e}")
+        backups_list = []
+        backup_stats = {}
+        backup_schedule_cfg = {}
+        exportable_tables = []
+
     context = {
         # KPIs
         'trainees_total': trainees_total,
@@ -485,6 +512,12 @@ def admin_dashboard_view(request):
         'selected_matrix_user': (users.filter(id=request.GET.get('matrix_user') or request.GET.get('user_id')).first() if (request.GET.get('matrix_user') or request.GET.get('user_id')) else users.first()) if users.exists() else None,
         'selected_matrix': get_user_permissions_matrix((users.filter(id=request.GET.get('matrix_user') or request.GET.get('user_id')).first() if (request.GET.get('matrix_user') or request.GET.get('user_id')) else users.first())) if users.exists() else {},
         'selected_matrix_json': json.dumps(get_user_permissions_matrix((users.filter(id=request.GET.get('matrix_user') or request.GET.get('user_id')).first() if (request.GET.get('matrix_user') or request.GET.get('user_id')) else users.first()))) if users.exists() else '{}',
+        # منظومة النسخ الاحتياطي والاستعادة
+        'backups': backups_list,
+        'backups_total': len(backups_list),
+        'backup_stats': backup_stats,
+        'backup_schedule': backup_schedule_cfg,
+        'exportable_tables': exportable_tables,
     }
     return render(request, 'admin_portal/dashboard.html', context)
 
@@ -495,6 +528,10 @@ def admin_dashboard_view(request):
 @admin_access_required
 def user_create_view(request):
     """إضافة مستخدم جديد للنظام وتحديد دوره وصلاحيته"""
+    if not has_permission(request.user, 'users', 'add'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية إضافة مستخدمين جدد.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=users")
+
     if request.method == 'POST':
         form = UserCreateForm(request.POST)
         if form.is_valid():
@@ -555,14 +592,11 @@ def user_create_view(request):
             profile.can_grade = form.cleaned_data.get('can_grade', False)
             profile.can_approve_results = form.cleaned_data.get('can_approve_results', False)
 
-            if profile.can_manage_users or role == UserRole.ADMIN:
-                user.is_staff = True
-                user.save(update_fields=['is_staff'])
-
             if request.institute:
                 profile.institute = request.institute
 
-            # تحديث مصفوفة الأذونات والصلاحيات إن تم إرسالها
+            # تحديث مصفوفة الأذونات والصلاحيات إن تم إرسالها، وإلا مزامنتها من الدور أو مربعات الاختيار
+            matrix_parsed = False
             matrix_raw = request.POST.get('permissions_matrix') or request.POST.get('permissions_matrix_json')
             if matrix_raw:
                 try:
@@ -575,11 +609,26 @@ def user_create_view(request):
                             if isinstance(mod_input, dict):
                                 for act_id in mod_info['actions']:
                                     clean_matrix[mod_id][act_id] = bool(mod_input.get(act_id, False))
+                            else:
+                                for act_id in mod_info['actions']:
+                                    clean_matrix[mod_id][act_id] = False
                         profile.permissions_matrix = clean_matrix
+                        matrix_parsed = True
                 except Exception:
                     pass
-            elif role != UserRole.CUSTOM and not profile.permissions_matrix:
+
+            if matrix_parsed:
+                profile.sync_legacy_booleans_from_matrix()
+            elif role == UserRole.CUSTOM:
+                profile.sync_matrix_from_legacy_booleans()
+            else:
                 profile.permissions_matrix = get_default_permissions_for_role(role)
+
+            if profile.can_manage_users or (role == UserRole.ADMIN and not matrix_parsed):
+                user.is_staff = True
+            else:
+                user.is_staff = False
+            user.save(update_fields=['is_staff'])
 
             profile.save()
 
@@ -603,6 +652,10 @@ def user_create_view(request):
 @admin_access_required
 def user_edit_view(request, user_id):
     """تعديل بيانات وصلاحيات وكلمة مرور المستخدم"""
+    if not has_permission(request.user, 'users', 'edit'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل بيانات المستخدمين.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=users")
+
     target_user = get_object_or_404(User.objects.select_related('profile'), pk=user_id)
     check_user_management_access(request, target_user)
     profile = target_user.profile if hasattr(target_user, 'profile') else UserProfile.objects.create(user=target_user)
@@ -663,16 +716,11 @@ def user_edit_view(request, user_id):
             profile.can_grade = form.cleaned_data.get('can_grade', False)
             profile.can_approve_results = form.cleaned_data.get('can_approve_results', False)
 
-            if profile.can_manage_users or role == UserRole.ADMIN:
-                u.is_staff = True
-            elif u.id != request.user.id:  # منع المستخدم الحالي من إزالة صفة الإدارة عن نفسه بالخطأ
-                u.is_staff = False
-            u.save()
-
             if request.institute:
                 profile.institute = request.institute
 
-            # تحديث مصفوفة الأذونات والصلاحيات إن تم إرسالها
+            # تحديث مصفوفة الأذونات والصلاحيات إن تم إرسالها ومزامنتها
+            matrix_parsed = False
             matrix_raw = request.POST.get('permissions_matrix') or request.POST.get('permissions_matrix_json')
             if matrix_raw:
                 try:
@@ -685,11 +733,26 @@ def user_edit_view(request, user_id):
                             if isinstance(mod_input, dict):
                                 for act_id in mod_info['actions']:
                                     clean_matrix[mod_id][act_id] = bool(mod_input.get(act_id, False))
+                            else:
+                                for act_id in mod_info['actions']:
+                                    clean_matrix[mod_id][act_id] = False
                         profile.permissions_matrix = clean_matrix
+                        matrix_parsed = True
                 except Exception:
                     pass
-            elif role != UserRole.CUSTOM and not profile.permissions_matrix:
+
+            if matrix_parsed:
+                profile.sync_legacy_booleans_from_matrix()
+            elif role == UserRole.CUSTOM:
+                profile.sync_matrix_from_legacy_booleans()
+            else:
                 profile.permissions_matrix = get_default_permissions_for_role(role)
+
+            if profile.can_manage_users:
+                u.is_staff = True
+            elif u.id != request.user.id and not u.is_superuser:  # منع المستخدم الحالي من إزالة صفة الإدارة عن نفسه بالخطأ
+                u.is_staff = False
+            u.save()
 
             profile.save()
 
@@ -743,6 +806,10 @@ def user_edit_view(request, user_id):
 @admin_access_required
 def user_delete_view(request, user_id):
     """حذف مستخدم من النظام مع الحماية التامة لحساب المدير الحالي"""
+    if not has_permission(request.user, 'users', 'delete'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية حذف المستخدمين.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=users")
+
     target_user = get_object_or_404(User, pk=user_id)
     check_user_management_access(request, target_user)
 
@@ -777,6 +844,10 @@ def user_toggle_active_view(request, user_id):
         messages.warning(request, 'إجراء غير مسموح: تعديل حالة الحساب يتطلب إرسال نموذج آمن.')
         return redirect('training:admin_dashboard')
 
+    if not has_permission(request.user, 'users', 'toggle_status'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تفعيل أو تعطيل حسابات المستخدمين.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=users")
+
     target_user = get_object_or_404(User, pk=user_id)
     check_user_management_access(request, target_user)
     if target_user.id == request.user.id:
@@ -801,6 +872,10 @@ def user_toggle_active_view(request, user_id):
 def user_update_role_view(request, user_id):
     """تحديث سريع لدور وصلاحيات المستخدم وأذونات مربعات الاختيار (Windows Permissions)"""
     if request.method != 'POST':
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=users")
+
+    if not has_permission(request.user, 'users', 'permissions'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل أدوار وصلاحيات المستخدمين.')
         return redirect(f"{reverse('training:admin_dashboard')}?tab=users")
 
     target_user = get_object_or_404(User.objects.select_related('profile'), pk=user_id)
@@ -845,6 +920,7 @@ def user_update_role_view(request, user_id):
         profile.can_delete = can_delete
         profile.can_grade = can_grade
         profile.can_approve_results = can_approve_results
+        profile.sync_matrix_from_legacy_booleans()
     else:
         profile.sync_permissions_from_role()
 
@@ -880,6 +956,13 @@ def user_update_role_view(request, user_id):
 @admin_access_required
 def user_update_permissions_matrix_view(request, user_id):
     """تحديث مصفوفة الصلاحيات والأذونات الديناميكية لمستخدم محدد (عبر AJAX أو نموذج عادي)"""
+    is_ajax = request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json'
+    if not has_permission(request.user, 'users', 'permissions'):
+        if is_ajax:
+            return JsonResponse({'status': 'error', 'message': 'عفواً، حسابك لا يملك صلاحية إدارة مصفوفة الصلاحيات.'}, status=403)
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية إدارة مصفوفة الصلاحيات.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=permissions-matrix")
+
     target_user = get_object_or_404(User.objects.select_related('profile'), pk=user_id)
     check_user_management_access(request, target_user)
     profile = target_user.profile if hasattr(target_user, 'profile') else UserProfile.objects.create(user=target_user)
@@ -887,7 +970,7 @@ def user_update_permissions_matrix_view(request, user_id):
     if not is_super_admin_user(request.user):
         if hasattr(request, 'institute') and request.institute and profile.institute:
             if profile.institute != request.institute:
-                if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                if is_ajax:
                     return JsonResponse({'status': 'error', 'message': 'لا يمكنك تعديل صلاحيات مستخدم في معهد آخر.'}, status=403)
                 messages.error(request, 'لا يمكنك تعديل صلاحيات مستخدم في معهد آخر.')
                 return redirect(f"{reverse('training:admin_dashboard')}?tab=permissions-matrix")
@@ -928,7 +1011,7 @@ def user_update_permissions_matrix_view(request, user_id):
                         key = f"perm_{mod_id}_{act_id}"
                         matrix_data[mod_id][act_id] = bool(request.POST.get(key) in ['on', 'true', '1'])
 
-            if matrix_data and isinstance(matrix_data, dict):
+            if isinstance(matrix_data, dict):
                 clean_matrix = {}
                 for mod_id, mod_info in MODULES_PERMISSIONS_CATALOG.items():
                     clean_matrix[mod_id] = {}
@@ -939,6 +1022,15 @@ def user_update_permissions_matrix_view(request, user_id):
                     else:
                         for act_id in mod_info['actions']:
                             clean_matrix[mod_id][act_id] = False
+
+                # حماية المستخدم الحالي من إزالة صلاحية إدارة المصفوفة عن نفسه
+                if target_user.id == request.user.id and not is_super_admin_user(request.user):
+                    if not clean_matrix.get('users', {}).get('permissions'):
+                        if is_ajax:
+                            return JsonResponse({'status': 'error', 'message': 'إجراء محظور: لا يمكنك سحب صلاحية إدارة مصفوفة الصلاحيات من حسابك الحالي!'}, status=400)
+                        messages.error(request, 'إجراء محظور: لا يمكنك سحب صلاحية إدارة مصفوفة الصلاحيات من حسابك الحالي!')
+                        return redirect(f"{reverse('training:admin_dashboard')}?tab=permissions-matrix&matrix_user={target_user.id}")
+
                 profile.permissions_matrix = clean_matrix
 
         profile.sync_legacy_booleans_from_matrix()
@@ -946,8 +1038,8 @@ def user_update_permissions_matrix_view(request, user_id):
             profile.institute = request.institute
         profile.save()
 
-        # Update user is_staff if can_manage_users
-        if profile.can_manage_users or profile.role == UserRole.ADMIN:
+        # تحديث صفة staff بناءً على الصلاحيات الفعلية (مع إمكانية سحبها عند إلغاء الصلاحيات الإدارية)
+        if profile.can_manage_users:
             target_user.is_staff = True
         elif target_user.id != request.user.id and not target_user.is_superuser:
             target_user.is_staff = False
@@ -1021,6 +1113,10 @@ def api_get_permissions_matrix_view(request):
 @admin_access_required
 def system_settings_update_view(request):
     """حفظ وتعديل اللوغو الرئيسي وألوان وهوية النظام بالكامل أو تطبيق ثيم جاهز"""
+    if not has_permission(request.user, 'settings', 'edit'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل إعدادات وهوية المنظومة.')
+        return redirect('training:admin_dashboard')
+
     system_settings = SystemSettings.get_settings(institute=request.institute)
 
     if request.method == 'POST':
@@ -1130,6 +1226,9 @@ def system_settings_update_view(request):
 def admin_clear_activity_logs_view(request):
     """تفريغ وتنظيف سجل النشاط والعمليات من لوحة الأدمن مع توثيق عملية التفريغ للمعهد المحدد"""
     if request.method == 'POST':
+        if not has_permission(request.user, 'audit_log', 'clear'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية مسح سجل العمليات والتدقيق.')
+            return redirect(f"{reverse('training:admin_dashboard')}?tab=activity-log#pane-activity-log")
         qs = ActivityLog.objects.filter(institute=request.institute) if request.institute else ActivityLog.objects.all()
         count = qs.count()
         qs.delete()

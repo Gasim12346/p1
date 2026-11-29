@@ -1,3 +1,4 @@
+import copy
 from django.db import models
 from django.utils import timezone
 from django.core.validators import RegexValidator
@@ -276,6 +277,20 @@ class UserProfile(models.Model):
         verbose_name = 'الملف الشخصي للمستخدم'
         verbose_name_plural = 'ملفات وصلاحيات المستخدمين'
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._original_role = self.role
+        self._original_permissions_matrix = copy.deepcopy(self.permissions_matrix) if isinstance(self.permissions_matrix, dict) else self.permissions_matrix
+
+    def save(self, *args, **kwargs):
+        # عند تغيير دور المستخدم برمجياً دون تعديل المصفوفة يدوياً، نزامن المصفوفة تلقائياً مع الدور الجديد
+        if self.pk and self.role != self._original_role and self.role != UserRole.CUSTOM:
+            if self.permissions_matrix == self._original_permissions_matrix:
+                self.sync_permissions_from_role()
+        super().save(*args, **kwargs)
+        self._original_role = self.role
+        self._original_permissions_matrix = copy.deepcopy(self.permissions_matrix) if isinstance(self.permissions_matrix, dict) else self.permissions_matrix
+
     def __str__(self):
         return f"{self.user.username} ({self.get_role_display()})"
 
@@ -298,27 +313,133 @@ class UserProfile(models.Model):
         matrix = self.get_effective_permissions()
         trainees = matrix.get('trainees', {})
         courses = matrix.get('courses', {})
+        sessions = matrix.get('sessions', {})
         grades = matrix.get('grades', {})
+        reports = matrix.get('reports', {})
+        certificates = matrix.get('certificates', {})
+        movement_orders = matrix.get('movement_orders', {})
+        discipline = matrix.get('discipline', {})
+        placement_exams = matrix.get('placement_exams', {})
+        instructors = matrix.get('instructors', {})
         users = matrix.get('users', {})
         settings = matrix.get('settings', {})
 
         self.can_manage_users = bool(
-            self.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN] or
-            (self.user and (self.user.is_superuser or self.user.is_staff)) or
+            self.role == UserRole.SUPER_ADMIN or
+            (self.user and self.user.is_superuser) or
             users.get('permissions') or
             settings.get('edit')
         )
-        self.can_view = bool(self.can_manage_users or trainees.get('view') or courses.get('view'))
-        self.can_add = bool(self.can_manage_users or trainees.get('add') or courses.get('add'))
-        self.can_edit = bool(self.can_manage_users or trainees.get('edit') or courses.get('edit'))
-        self.can_delete = bool(self.can_manage_users or trainees.get('delete') or courses.get('delete'))
-        self.can_grade = bool(self.can_manage_users or grades.get('entry'))
-        self.can_approve_results = bool(self.can_manage_users or grades.get('approve'))
+        self.can_view = bool(
+            self.can_manage_users or
+            trainees.get('view') or
+            courses.get('view') or
+            sessions.get('view') or
+            grades.get('view') or
+            reports.get('view') or
+            certificates.get('view') or
+            movement_orders.get('view') or
+            discipline.get('view') or
+            placement_exams.get('view') or
+            instructors.get('view')
+        )
+        self.can_add = bool(
+            self.can_manage_users or trainees.get('add') or courses.get('add') or
+            sessions.get('add') or sessions.get('enroll') or
+            placement_exams.get('add') or instructors.get('add')
+        )
+        self.can_edit = bool(
+            self.can_manage_users or trainees.get('edit') or courses.get('edit') or
+            sessions.get('edit') or placement_exams.get('edit') or
+            placement_exams.get('confirm') or instructors.get('edit')
+        )
+        self.can_delete = bool(
+            self.can_manage_users or trainees.get('delete') or courses.get('delete') or
+            sessions.get('delete') or discipline.get('delete') or
+            placement_exams.get('delete') or instructors.get('delete')
+        )
+        self.can_grade = bool(self.can_manage_users or grades.get('entry') or placement_exams.get('grade'))
+        self.can_approve_results = bool(self.can_manage_users or grades.get('approve') or placement_exams.get('approve'))
+
+    def sync_matrix_from_legacy_booleans(self):
+        """تحديث مصفوفة الصلاحيات الديناميكية بناءً على مربعات الاختيار السريعة"""
+        from apps.core.permissions import get_default_permissions_for_role, MODULES_PERMISSIONS_CATALOG
+
+        if self.can_manage_users or self.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN]:
+            self.permissions_matrix = {
+                mod_id: {act_id: True for act_id in mod_info['actions']}
+                for mod_id, mod_info in MODULES_PERMISSIONS_CATALOG.items()
+            }
+            return
+
+        matrix = get_default_permissions_for_role(UserRole.CUSTOM)
+        matrix['trainees'] = {
+            'view': bool(self.can_view),
+            'add': bool(self.can_add),
+            'edit': bool(self.can_edit),
+            'delete': bool(self.can_delete),
+            'export': bool(self.can_view),
+        }
+        matrix['courses'] = {
+            'view': bool(self.can_view),
+            'add': bool(self.can_add),
+            'edit': bool(self.can_edit),
+            'delete': bool(self.can_delete),
+        }
+        matrix['sessions'] = {
+            'view': bool(self.can_view),
+            'add': bool(self.can_add),
+            'edit': bool(self.can_edit),
+            'delete': bool(self.can_delete),
+            'enroll': bool(self.can_add or self.can_edit),
+        }
+        matrix['grades'] = {
+            'view': bool(self.can_view or self.can_grade or self.can_approve_results),
+            'entry': bool(self.can_grade),
+            'approve': bool(self.can_approve_results),
+        }
+        matrix['certificates'] = {
+            'view': bool(self.can_view),
+            'issue': bool(self.can_add or self.can_edit or self.can_approve_results),
+        }
+        matrix['movement_orders'] = {
+            'view': bool(self.can_view),
+            'issue': bool(self.can_add or self.can_edit or self.can_approve_results),
+        }
+        matrix['reports'] = {
+            'view': bool(self.can_view),
+            'excel': bool(self.can_view),
+            'print': bool(self.can_view),
+        }
+        matrix['discipline'] = {
+            'view': bool(self.can_view),
+            'add': bool(self.can_add or self.can_grade or self.can_approve_results),
+            'delete': bool(self.can_delete or self.can_approve_results),
+        }
+        matrix['placement_exams'] = {
+            'view': bool(self.can_view),
+            'add': bool(self.can_add),
+            'edit': bool(self.can_edit),
+            'delete': bool(self.can_delete),
+            'confirm': bool(self.can_add or self.can_edit or self.can_approve_results),
+            'grade': bool(self.can_grade),
+            'approve': bool(self.can_approve_results),
+            'sheet': bool(self.can_view),
+        }
+        matrix['instructors'] = {
+            'view': bool(self.can_manage_users),
+            'add': bool(self.can_manage_users),
+            'edit': bool(self.can_manage_users),
+            'delete': bool(self.can_manage_users),
+        }
+        self.permissions_matrix = matrix
 
     def sync_permissions_from_role(self):
         """مزامنة خانات الاختيار للأذونات تلقائياً بناءً على الدور المختار"""
         from apps.core.permissions import get_default_permissions_for_role
-        if self.role != UserRole.CUSTOM or not self.permissions_matrix:
+        if self.role != UserRole.CUSTOM:
+            self.permissions_matrix = get_default_permissions_for_role(self.role)
+        elif not self.permissions_matrix:
             self.permissions_matrix = get_default_permissions_for_role(self.role)
 
         if self.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN] or (self.user and (self.user.is_superuser or self.user.is_staff)):

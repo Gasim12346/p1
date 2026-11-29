@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import backup_views
 
 urlpatterns = [
     # الصفحة الرئيسية والمصادقة
@@ -39,4 +40,13 @@ urlpatterns = [
 
     # سجل النشاط والعمليات
     path('admin-portal/activity-log/clear/', views.admin_clear_activity_logs_view, name='admin_clear_activity_logs'),
+
+    # منظومة النسخ الاحتياطي والاستعادة والتصدير المخصص
+    path('admin-portal/backups/api/list/', backup_views.admin_backup_list_api_view, name='admin_backup_list_api'),
+    path('admin-portal/backups/create/', backup_views.admin_backup_create_view, name='admin_backup_create'),
+    path('admin-portal/backups/restore/', backup_views.admin_backup_restore_view, name='admin_backup_restore'),
+    path('admin-portal/backups/download/<str:filename>/', backup_views.admin_backup_download_view, name='admin_backup_download'),
+    path('admin-portal/backups/delete/<str:filename>/', backup_views.admin_backup_delete_view, name='admin_backup_delete'),
+    path('admin-portal/backups/settings/', backup_views.admin_backup_settings_view, name='admin_backup_settings'),
+    path('admin-portal/backups/export-table/', backup_views.admin_backup_table_export_view, name='admin_backup_table_export'),
 ]

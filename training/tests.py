@@ -290,16 +290,18 @@ class AuthenticationAndSecurityTests(TestCase):
     def test_results_center_archive_courses_and_students_view(self):
         """التحقق من عرض الدورات في تبويب السجل التاريخي والوصول لطلبة ونتائج الدورة"""
         self.client.login(username='user_test', password='Password123!')
-        from training.models import CourseCategory, Course, CourseSession, Trainee, CourseEnrollment
+        from training.models import CourseCategory, Course, CourseSession, Trainee, CourseEnrollment, Subject, TraineeSubjectGrade
 
         cat = CourseCategory.objects.create(name="تصنيف أرشيف تجريبي")
         course = Course.objects.create(name="دورة اختبار السجل التاريخي", category=cat)
+        sub = Subject.objects.create(course=course, name="مادة الاختبار", max_grade=100)
         session = CourseSession.objects.create(
             course=course,
             session_code="دفعة-سجل-01",
             start_date="2026-01-01",
             end_date="2026-01-20",
-            status="completed"
+            status="completed",
+            attendance_max_grade=10
         )
         trainee = Trainee.objects.create(
             name="دارس أرشيف تجريبي",
@@ -308,16 +310,18 @@ class AuthenticationAndSecurityTests(TestCase):
             unit="جناح الأرشيف",
             force="القوات البرية"
         )
-        CourseEnrollment.objects.create(
+        enrollment = CourseEnrollment.objects.create(
             session=session,
             trainee=trainee,
             current_rank="نقيب",
             current_unit="جناح الأرشيف",
+            attendance_score=10,
             is_graded=True,
-            total_score=95,
-            percentage=95.0,
+            total_score=100,
+            percentage=90.91,
             grade_label="ممتاز (أ)"
         )
+        TraineeSubjectGrade.objects.create(enrollment=enrollment, subject=sub, score=90)
 
         # 1. فتح تبويب السجل التاريخي والتأكد من ظهور الدورات في archive_sessions
         res_arch = self.client.get(reverse('training:results_center'), {'tab': 'archive'})
@@ -327,12 +331,21 @@ class AuthenticationAndSecurityTests(TestCase):
         self.assertContains(res_arch, "دورة اختبار السجل التاريخي")
         self.assertContains(res_arch, "دفعة-سجل-01")
 
-        # 2. فحص الدخول لصفحة رصد ونتائج الدورة مع معامل from=archive
+        # 2. فحص الدخول لصفحة تفاصيل ونتائج الدورة المعتمدة مع معامل from=archive
         res_entry = self.client.get(reverse('training:results_entry', kwargs={'session_id': session.id}), {'from': 'archive'})
         self.assertEqual(res_entry.status_code, 200)
         self.assertContains(res_entry, "العودة إلى السجل التاريخي")
         self.assertContains(res_entry, "دارس أرشيف تجريبي")
         self.assertContains(res_entry, "99887766")
+        self.assertContains(res_entry, "نتائج وشهادات دورة:")
+        self.assertContains(res_entry, "readonly-attendance-grade")
+        self.assertContains(res_entry, "const IS_SESSION_LOCKED = true;")
+        self.assertContains(res_entry, "ممتاز (أ)")
+        self.assertContains(res_entry, "90.91%")
+        self.assertContains(res_entry, "أمر التحرك")
+        self.assertNotContains(res_entry, "رصد درجات دورة:")
+        self.assertNotContains(res_entry, "رصد درجات الدورة |")
+        self.assertNotContains(res_entry, "جدول رصد درجات الدارسين")
 
         # 3. فحص عرض الدورة مباشرة داخل السجل التاريخي عبر session_id
         res_inline = self.client.get(reverse('training:results_center'), {'tab': 'archive', 'session_id': session.id})
@@ -441,17 +454,27 @@ class AuthenticationAndSecurityTests(TestCase):
         en.refresh_from_db()
         self.assertFalse(en.is_graded)
 
-        # 4. إدخال درجات نظامية صحيحة (40 من 50 و مواظبة 18 من 20)
+        # 4. إدخال درجات نظامية صحيحة (أعداد صحيحة مثل 50 أو 0 أو 40 من 50 و مواظبة 18 من 20)
         res_valid = self.client.post(url, {
             'save_grades': '1',
-            f'grade_{trainee.military_number}_{sub1.id}': '40.0',
-            f'att_{trainee.military_number}': '18.0',
+            f'grade_{trainee.military_number}_{sub1.id}': '50',
+            f'att_{trainee.military_number}': '18',
         })
         self.assertEqual(res_valid.status_code, 302)
         en.refresh_from_db()
-        self.assertTrue(en.is_graded, 'يجب اعتماد الرصد بنجاح للدرجات الصحيحة')
+        self.assertTrue(en.is_graded, 'يجب اعتماد الرصد بنجاح للأعداد الصحيحة')
         self.assertEqual(float(en.attendance_score), 18.0)
-        self.assertEqual(float(en.total_score), 58.0)
+        self.assertEqual(float(en.total_score), 68.0)
+
+        # 5. قبول درجة الصفر كدرجة نظامية غير سالبة
+        res_zero = self.client.post(url, {
+            'save_grades': '1',
+            f'grade_{trainee.military_number}_{sub1.id}': '0',
+            f'att_{trainee.military_number}': '10',
+        })
+        self.assertEqual(res_zero.status_code, 302)
+        en.refresh_from_db()
+        self.assertEqual(float(en.total_score), 10.0)
 
     def test_regular_user_blocked_from_deletions(self):
         """التحقق من حظر المستخدم العادي تماماً من حذف الدارسين والدورات والمواد والانعقادات"""
@@ -3582,6 +3605,13 @@ class DisciplineInfractionTests(TestCase):
 
     def test_session_discipline_attendance_view(self):
         """فحص شاشة رصد كشف الحضور والضبط والربط للدورة"""
+        sat = timezone.now().date()
+        while sat.weekday() != 5:  # السبت
+            sat += timedelta(days=1)
+        thu = sat + timedelta(days=5)  # الخميس
+        self.session.start_date = sat
+        self.session.end_date = thu
+        self.session.save()
         url = reverse('training:session_discipline_attendance', kwargs={'session_id': self.session.id})
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
@@ -3600,6 +3630,41 @@ class DisciplineInfractionTests(TestCase):
 
         self.enrollment.refresh_from_db()
         self.assertEqual(float(self.enrollment.attendance_score), 9.5)
+
+    def test_attendance_discipline_locked_when_session_completed(self):
+        """التحقق من إقفال رصد وتعديل درجات الحضور والضبط والمواظبة بعد اعتماد وإقفال النتيجة"""
+        self.session.status = 'completed'
+        self.session.save()
+
+        # 1. شاشة رصد الحضور للقراءة فقط وغير قابلة للتعديل
+        url = reverse('training:session_discipline_attendance', kwargs={'session_id': self.session.id})
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.context['can_edit'])
+        self.assertTrue(resp.context['is_locked'])
+        self.assertContains(resp, 'دورة معتمدة ومقفلة نهائياً')
+
+        # 2. محاولة الحفظ عبر POST مرفوضة ومحظورة
+        post_data = {
+            f'att_{self.enrollment.id}_sat': 'absent_full_day',
+        }
+        post_resp = self.client.post(url, post_data, follow=True)
+        self.assertEqual(post_resp.status_code, 200)
+        messages = [m.message for m in post_resp.context['messages']]
+        self.assertTrue(any('إجراء محظور' in m for m in messages))
+
+        # التحقق من عدم المساس بالدرجة
+        self.enrollment.refresh_from_db()
+        self.assertEqual(float(self.enrollment.attendance_score), 10.0)
+
+        # 3. محاولة تسجيل مخالفة عبر API مرفوضة برمز 403
+        api_add_url = reverse('training:api_add_discipline_infraction')
+        api_resp = self.client.post(api_add_url, {
+            'enrollment_id': self.enrollment.id,
+            'infraction_type': 'delay_lecture'
+        })
+        self.assertEqual(api_resp.status_code, 403)
+        self.assertFalse(api_resp.json()['success'])
 
 
 class TargetCategoryAndBatchNumberingTests(TestCase):
@@ -4364,6 +4429,331 @@ class DynamicPermissionsMatrixTests(TestCase):
         self.assertEqual(data['username'], 'perm_registrar')
         self.assertIn('matrix', data)
         self.assertTrue(data['matrix']['trainees']['view'])
+
+    def test_grant_and_revoke_dynamic_permissions_on_non_custom_roles(self):
+        """التحقق من عمل منح وإلغاء الصلاحيات الديناميكية على الأدوار القياسية (مسجل، عادي، مشرف، معلم، أدمن) وفي الواجهات والمسارات"""
+        import json
+        from apps.core.permissions import has_permission, get_default_permissions_for_role
+        from training.models import Trainee
+
+        # 1. مسجل بيانات: إلغاء صلاحية حذف الدارسين وتصدير إكسل عبر AJAX
+        self.client.login(username='perm_admin', password='Password123!')
+        reg_matrix = get_default_permissions_for_role(UserRole.REGISTRAR)
+        reg_matrix['trainees']['delete'] = False
+        reg_matrix['reports']['excel'] = False
+        reg_matrix['reports']['print'] = False
+
+        res_upd = self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': self.registrar_user.id}),
+            data=json.dumps({'permissions_matrix': reg_matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res_upd.status_code, 200)
+
+        # التأكد من أن الـ API يُرجع الصلاحيات الملغاة (False) وليس الافتراضية للدور
+        res_api = self.client.get(f"{reverse('training:api_permissions_matrix')}?user_id={self.registrar_user.id}")
+        self.assertEqual(res_api.status_code, 200)
+        api_matrix = res_api.json()['matrix']
+        self.assertFalse(api_matrix['trainees']['delete'])
+        self.assertFalse(api_matrix['reports']['excel'])
+        self.assertTrue(api_matrix['trainees']['add'])
+
+        # تسجيل الدخول بمسجل البيانات والتحقق من الحظر الفعلي للصلاحيات الملغاة
+        trainee = Trainee.objects.create(
+            military_number='555444',
+            name='دارس فحص الإلغاء',
+            unit='الإشارة',
+            institute=self.institute
+        )
+        self.client.logout()
+        self.client.login(username='perm_registrar', password='Password123!')
+
+        self.assertFalse(has_permission(self.registrar_user, 'trainees', 'delete'))
+        self.assertFalse(has_permission(self.registrar_user, 'reports', 'excel'))
+
+        res_del = self.client.post(reverse('training:trainee_delete', kwargs={'military_number': trainee.military_number}))
+        self.assertEqual(res_del.status_code, 302)
+        self.assertTrue(Trainee.objects.filter(military_number=trainee.military_number).exists())
+
+        res_excel = self.client.get(reverse('training:reports_export_excel'))
+        self.assertEqual(res_excel.status_code, 302)
+
+        # والتحقق من إخفاء زر الحذف في القالب بينما زر التعديل ما زال ظاهراً
+        res_list = self.client.get(reverse('training:trainees_list'))
+        self.assertEqual(res_list.status_code, 200)
+        self.assertContains(res_list, reverse('training:trainee_edit', kwargs={'military_number': trainee.military_number}))
+        self.assertNotContains(res_list, reverse('training:trainee_delete', kwargs={'military_number': trainee.military_number}))
+
+        # 2. مستخدم عادي: منحه صلاحية إضافة دارس وتصدير إكسل فقط مع بقاء دوره REGULAR
+        regular_u = User.objects.create_user(username='perm_regular', password='Password123!')
+        regular_p, _ = UserProfile.objects.get_or_create(user=regular_u)
+        regular_p.institute = self.institute
+        regular_p.role = UserRole.REGULAR
+        regular_p.save()
+
+        self.client.logout()
+        self.client.login(username='perm_admin', password='Password123!')
+        new_reg_matrix = get_default_permissions_for_role(UserRole.REGULAR)
+        new_reg_matrix['trainees']['add'] = True
+        new_reg_matrix['reports']['excel'] = True
+
+        res_grant = self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': regular_u.id}),
+            data=json.dumps({'permissions_matrix': new_reg_matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res_grant.status_code, 200)
+
+        self.client.logout()
+        self.client.login(username='perm_regular', password='Password123!')
+        regular_u.refresh_from_db()
+        self.assertTrue(has_permission(regular_u, 'trainees', 'add'))
+        self.assertTrue(has_permission(regular_u, 'reports', 'excel'))
+        self.assertFalse(has_permission(regular_u, 'trainees', 'delete'))
+
+        # يرى بطاقات البوابات الممنوحة في الرئيسية ويمكنه إضافة دارس وتنزيل إكسل
+        res_home = self.client.get(reverse('training:home'))
+        self.assertEqual(res_home.status_code, 200)
+        self.assertContains(res_home, reverse('training:trainees_list'))
+
+        res_add = self.client.post(reverse('training:trainees_list'), {
+            'add_trainee': '1',
+            'military_number': '555445',
+            'name': 'دارس مضاف بصلاحية ديناميكية',
+            'category': TraineeCategory.OFFICER,
+            'force': 'القوات البرية',
+            'unit': 'الإشارة',
+        })
+        self.assertEqual(res_add.status_code, 302)
+        self.assertTrue(Trainee.objects.filter(military_number='555445').exists())
+
+        res_exp = self.client.get(reverse('training:reports_export_excel'), {'report_type': 'trainees'})
+        self.assertEqual(res_exp.status_code, 200)
+
+    def test_grant_and_revoke_admin_permissions_updates_staff_status(self):
+        """التحقق من إمكانية منح الصلاحيات الإدارية لمستخدم ثم سحبها بالكامل (إلغاء is_staff وحظر لوحة الأدمن)"""
+        import json
+        from apps.core.permissions import has_permission, is_admin_user, get_default_permissions_for_role
+
+        self.client.login(username='perm_admin', password='Password123!')
+
+        # 1. منح صلاحية إدارة الصلاحيات لمستخدم مخصص
+        matrix = get_default_permissions_for_role(UserRole.CUSTOM)
+        matrix['users']['view'] = True
+        matrix['users']['permissions'] = True
+        matrix['settings']['edit'] = True
+
+        res1 = self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': self.custom_user.id}),
+            data=json.dumps({'permissions_matrix': matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res1.status_code, 200)
+        self.custom_user.refresh_from_db()
+        self.assertTrue(self.custom_user.is_staff)
+        self.assertTrue(self.custom_user.profile.can_manage_users)
+        self.assertTrue(is_admin_user(self.custom_user))
+        self.assertFalse(has_permission(self.custom_user, 'trainees', 'delete'))
+
+        # 2. سحب الصلاحيات الإدارية من نفس المستخدم -> يجب سحب is_staff و can_manage_users وحظر لوحة الأدمن
+        matrix['users']['view'] = False
+        matrix['users']['permissions'] = False
+        matrix['settings']['edit'] = False
+
+        res2 = self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': self.custom_user.id}),
+            data=json.dumps({'permissions_matrix': matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res2.status_code, 200)
+        self.custom_user.refresh_from_db()
+        self.assertFalse(self.custom_user.is_staff)
+        self.assertFalse(self.custom_user.profile.can_manage_users)
+        self.assertFalse(is_admin_user(self.custom_user))
+
+        self.client.logout()
+        self.client.login(username='perm_custom', password='Password123!')
+        res_dash = self.client.get(reverse('training:admin_dashboard'))
+        self.assertEqual(res_dash.status_code, 302)
+        self.assertRedirects(res_dash, reverse('training:home'))
+
+    def test_instructor_granted_trainees_view_can_access_trainees_list(self):
+        """التحقق من أن منح صلاحيات إضافية للمعلم يُلغي حصره في الرصد فقط، وإلغاء رصد الدرجات يمنعه"""
+        import json
+        from apps.core.permissions import has_permission, is_instructor_user, get_default_permissions_for_role
+
+        inst_user = User.objects.create_user(username='perm_inst', password='Password123!')
+        inst_prof, _ = UserProfile.objects.get_or_create(user=inst_user)
+        inst_prof.institute = self.institute
+        inst_prof.role = UserRole.INSTRUCTOR
+        inst_prof.sync_permissions_from_role()
+        inst_prof.save()
+        inst_user.refresh_from_db()
+
+        self.assertTrue(is_instructor_user(inst_user))
+
+        # منح المعلم صلاحية عرض الدارسين
+        self.client.login(username='perm_admin', password='Password123!')
+        inst_matrix = get_default_permissions_for_role(UserRole.INSTRUCTOR)
+        inst_matrix['trainees']['view'] = True
+        self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': inst_user.id}),
+            data=json.dumps({'permissions_matrix': inst_matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+
+        inst_user.refresh_from_db()
+        self.assertFalse(is_instructor_user(inst_user))
+        self.assertTrue(has_permission(inst_user, 'trainees', 'view'))
+
+        self.client.logout()
+        self.client.login(username='perm_inst', password='Password123!')
+        res_tr = self.client.get(reverse('training:trainees_list'))
+        self.assertEqual(res_tr.status_code, 200)
+
+        # إلغاء رصد الدرجات من المعلم
+        self.client.logout()
+        self.client.login(username='perm_admin', password='Password123!')
+        inst_matrix['grades']['entry'] = False
+        self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': inst_user.id}),
+            data=json.dumps({'permissions_matrix': inst_matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        inst_user.refresh_from_db()
+        self.assertFalse(has_permission(inst_user, 'grades', 'entry'))
+
+    def test_placement_exams_and_instructors_dynamic_permissions(self):
+        """التحقق من شمول الصلاحيات الديناميكية لقسم امتحانات تحديد المستوى وهيئة التعليم والمعلمين"""
+        import json
+        from apps.core.permissions import has_permission, get_default_permissions_for_role
+        from apps.placement_exams.models import PlacementExamOrder
+
+        # 1. مستخدم مخصص بدون صلاحيات: حظر كامل عن بوابة امتحانات تحديد المستوى والـ APIs
+        self.client.login(username='perm_custom', password='Password123!')
+        res_list_denied = self.client.get(reverse('training:placement_exams_list'))
+        self.assertEqual(res_list_denied.status_code, 302)
+
+        res_save_denied = self.client.post(
+            reverse('training:placement_exam_save_api'),
+            data=json.dumps({
+                'signal_number': 'SIG-99',
+                'source_entity': 'سلاح الإشارة',
+                'purpose': 'دورة خارجية',
+                'receipt_date': '2026-11-01',
+                'exam_date': '2026-11-10',
+                'trainees': [{'military_number': '900111', 'name': 'دارس اختبار', 'rank': 'نقيب'}]
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res_save_denied.status_code, 403)
+
+        # 2. منح صلاحية استعراض وإنشاء وتأكيد ورصد امتحانات تحديد المستوى للمستخدم المخصص
+        self.client.logout()
+        self.client.login(username='perm_admin', password='Password123!')
+        matrix = get_default_permissions_for_role(UserRole.CUSTOM)
+        matrix['placement_exams']['view'] = True
+        matrix['placement_exams']['add'] = True
+        matrix['placement_exams']['confirm'] = True
+        matrix['placement_exams']['grade'] = True
+        matrix['placement_exams']['sheet'] = False
+        matrix['placement_exams']['approve'] = False
+
+        res_upd = self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': self.custom_user.id}),
+            data=json.dumps({'permissions_matrix': matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+        self.assertEqual(res_upd.status_code, 200)
+
+        self.client.logout()
+        self.client.login(username='perm_custom', password='Password123!')
+        self.custom_user.profile.refresh_from_db()
+        self.custom_user.refresh_from_db()
+        self.assertTrue(has_permission(self.custom_user, 'placement_exams', 'add'))
+        self.assertFalse(has_permission(self.custom_user, 'placement_exams', 'approve'))
+        self.assertFalse(has_permission(self.custom_user, 'placement_exams', 'sheet'))
+
+        res_list_ok = self.client.get(reverse('training:placement_exams_list'))
+        self.assertEqual(res_list_ok.status_code, 200)
+
+        res_save_ok = self.client.post(
+            reverse('training:placement_exam_save_api'),
+            data=json.dumps({
+                'signal_number': 'SIG-100',
+                'source_entity': 'سلاح الإشارة',
+                'purpose': 'دورة خارجية',
+                'receipt_date': '2026-11-01',
+                'exam_date': '2026-11-10',
+                'trainees': [{'military_number': '900112', 'name': 'دارس اختبار 2', 'rank': 'نقيب'}]
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res_save_ok.status_code, 200)
+        order_id = res_save_ok.json()['order_id']
+
+        # تأكيد الانعقاد مسموح
+        res_conf = self.client.post(reverse('training:placement_exam_confirm_api', kwargs={'exam_id': order_id}))
+        self.assertEqual(res_conf.status_code, 200)
+
+        # حفظ الدرجات مسموح، لكن الاعتماد وكشف النتيجة محظوران
+        res_grade = self.client.post(
+            reverse('training:placement_results_entry', kwargs={'exam_id': order_id}),
+            data=json.dumps({
+                'action': 'save',
+                'is_approval': False,
+                'grades': [{'military_number': '900112', 'theory': 40, 'practical': 45, 'attendance_status': 'present'}]
+            }),
+            content_type='application/json'
+        )
+        self.assertEqual(res_grade.status_code, 200)
+
+        res_approve_denied = self.client.post(
+            reverse('training:placement_results_entry', kwargs={'exam_id': order_id}),
+            data=json.dumps({'action': 'approve', 'is_approval': True, 'grades': []}),
+            content_type='application/json'
+        )
+        self.assertEqual(res_approve_denied.status_code, 403)
+
+        res_sheet_denied = self.client.get(reverse('training:placement_results_sheet', kwargs={'exam_id': order_id}))
+        self.assertEqual(res_sheet_denied.status_code, 302)
+
+        # الحذف محظور بدون صلاحية delete
+        res_del_denied = self.client.post(reverse('training:placement_exam_delete_api', kwargs={'exam_id': order_id}))
+        self.assertEqual(res_del_denied.status_code, 403)
+        self.assertTrue(PlacementExamOrder.objects.filter(id=order_id).exists())
+
+        # 3. منح صلاحية المعلمين (عرض وإضافة معلم) وسحبها
+        self.client.logout()
+        self.client.login(username='perm_admin', password='Password123!')
+        matrix['instructors']['view'] = True
+        matrix['instructors']['add'] = True
+        self.client.post(
+            reverse('training:user_update_permissions_matrix', kwargs={'user_id': self.custom_user.id}),
+            data=json.dumps({'permissions_matrix': matrix}),
+            content_type='application/json',
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest'
+        )
+
+        self.client.logout()
+        self.client.login(username='perm_custom', password='Password123!')
+        res_inst_create = self.client.post(reverse('training:instructor_create'), {
+            'military_number': '881122',
+            'name': 'معلم صلاحية ديناميكية',
+            'category': InstructorCategory.OFFICER,
+            'rank': 'عقيد',
+            'force': 'القوات البرية',
+            'unit': 'الإشارة',
+        })
+        self.assertEqual(res_inst_create.status_code, 302)
+        self.assertTrue(Instructor.objects.filter(military_number='881122').exists())
 
 
 class NaturalNumberFormattingTests(TestCase):
@@ -5281,6 +5671,340 @@ class CertificateAndMovementOrderLayoutTests(TestCase):
         self.movement_settings.save()
         updated_middle = self.movement_settings.get_layout()
         self.assertEqual(updated_middle['traveler_sig_position'], 'after_table')
+
+
+class CoursePrerequisiteTests(TestCase):
+    """اختبارات ربط الدورات بمتطلب أساسي ومنع دخول الدارسين غير الناجحين في الدورة المرتبطة"""
+
+    def setUp(self):
+        self.client = Client()
+        self.admin_user = User.objects.create_user(
+            username='admin_prereq',
+            password='Password123!',
+            is_staff=True
+        )
+        self.admin_user.profile.role = UserRole.ADMIN
+        self.admin_user.profile.save()
+
+        from training.models import CourseCategory, Course, Trainee
+        self.category = CourseCategory.objects.create(name='دورات الشبكات')
+        self.basic_course = Course.objects.create(
+            category=self.category,
+            name='شبكات أساسية',
+            attendance_max_grade=10
+        )
+        self.advanced_course = Course.objects.create(
+            category=self.category,
+            name='شبكات متقدمة',
+            prerequisite=self.basic_course,
+            attendance_max_grade=10
+        )
+        self.passed_trainee = Trainee.objects.create(
+            military_number='55110011',
+            name='دارس ناجح في الأساسية',
+            category='officer',
+            force='القوات البرية',
+            unit='سلاح الإشارة'
+        )
+        self.failed_trainee = Trainee.objects.create(
+            military_number='55110022',
+            name='دارس راسب في الأساسية',
+            category='officer',
+            force='القوات البرية',
+            unit='سلاح الإشارة'
+        )
+        self.unstudied_trainee = Trainee.objects.create(
+            military_number='55110033',
+            name='دارس لم يدرس الأساسية',
+            category='officer',
+            force='القوات البرية',
+            unit='سلاح الإشارة'
+        )
+
+    def test_add_and_edit_course_prerequisite_via_views_and_cycle_validation(self):
+        """التحقق من حفظ الربط بدورة عند الإضافة والتعديل ومنع الربط الدائري أو الذاتي"""
+        from training.models import Course
+        from apps.academic.forms import CourseForm
+        self.client.login(username='admin_prereq', password='Password123!')
+
+        # إضافة دورة جديدة مربوطة بدورة شبكات متقدمة عبر شاشة الدورات
+        res = self.client.post(reverse('training:courses_catalog'), {
+            'add_course': '1',
+            'category': str(self.category.id),
+            'name': 'أمن شبكات خبير',
+            'attendance_max_grade': '10',
+            'prerequisite': str(self.advanced_course.id),
+            'description': 'دورة متخصصة'
+        })
+        self.assertEqual(res.status_code, 302)
+        expert_course = Course.objects.get(name='أمن شبكات خبير')
+        self.assertEqual(expert_course.prerequisite, self.advanced_course)
+
+        # منع ربط الدورة بنفسها
+        self_form = CourseForm(data={
+            'category': str(self.category.id),
+            'name': 'شبكات أساسية',
+            'attendance_max_grade': '10',
+            'prerequisite': str(self.basic_course.id),
+        }, instance=self.basic_course)
+        self.assertFalse(self_form.is_valid())
+        self.assertIn('prerequisite', self_form.errors)
+
+        # منع الربط الدائري (شبكات أساسية -> أمن شبكات خبير -> شبكات متقدمة -> شبكات أساسية)
+        cycle_form = CourseForm(data={
+            'category': str(self.category.id),
+            'name': 'شبكات أساسية',
+            'attendance_max_grade': '10',
+            'prerequisite': str(expert_course.id),
+        }, instance=self.basic_course)
+        self.assertFalse(cycle_form.is_valid())
+        self.assertIn('prerequisite', cycle_form.errors)
+
+    def test_prerequisite_blocks_unqualified_and_allows_passed_trainee_on_session_create(self):
+        """منع دخول من لم يدرس أو رسب في الدورة الأساسية والسماح للناجح عند فتح دورة جديدة"""
+        from datetime import timedelta
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from training.models import CourseSession, CourseEnrollment, get_missing_prerequisite
+
+        today = timezone.localdate()
+        basic_session = CourseSession.objects.create(
+            course=self.basic_course,
+            session_code='1',
+            start_date=today - timedelta(days=30),
+            end_date=today - timedelta(days=5),
+            status='completed'
+        )
+        CourseEnrollment.objects.create(
+            session=basic_session,
+            trainee=self.passed_trainee,
+            current_rank='نقيب',
+            current_force='القوات البرية',
+            current_unit='سلاح الإشارة',
+            percentage=82.00,
+            grade_label='جيد جداً (ب)',
+            is_graded=True,
+            is_dropped=False
+        )
+        CourseEnrollment.objects.create(
+            session=basic_session,
+            trainee=self.failed_trainee,
+            current_rank='نقيب',
+            current_force='القوات البرية',
+            current_unit='سلاح الإشارة',
+            percentage=40.00,
+            grade_label='دون المستوى / راسب',
+            is_graded=True,
+            is_dropped=False
+        )
+
+        self.assertIsNone(get_missing_prerequisite(self.passed_trainee, self.advanced_course))
+        self.assertEqual(get_missing_prerequisite(self.failed_trainee, self.advanced_course), self.basic_course)
+        self.assertEqual(get_missing_prerequisite(self.unstudied_trainee, self.advanced_course), self.basic_course)
+
+        self.client.login(username='admin_prereq', password='Password123!')
+        create_url = reverse('training:course_session_create')
+        start_str = today.strftime('%Y-%m-%d')
+        end_str = (today + timedelta(days=10)).strftime('%Y-%m-%d')
+
+        # محاولة تسجيل دارس لم يدرس الدورة الأساسية
+        res_unstudied = self.client.post(create_url, {
+            'course': str(self.advanced_course.id),
+            'target_category': 'officer',
+            'session_code': 'ADV-BLOCK-1',
+            'start_date': start_str,
+            'end_date': end_str,
+            'status': 'active',
+            'selected_trainees': [self.unstudied_trainee.military_number],
+            f'rank_{self.unstudied_trainee.military_number}': 'نقيب',
+            f'force_{self.unstudied_trainee.military_number}': 'القوات البرية',
+            f'unit_{self.unstudied_trainee.military_number}': 'سلاح الإشارة',
+            f'movement_order_date_{self.unstudied_trainee.military_number}': start_str,
+            f'movement_order_file_{self.unstudied_trainee.military_number}': SimpleUploadedFile('m1.pdf', b'pdf', content_type='application/pdf'),
+        })
+        self.assertFalse(CourseSession.objects.filter(session_code='ADV-BLOCK-1').exists())
+
+        # محاولة تسجيل دارس رسب في الدورة الأساسية
+        res_failed = self.client.post(create_url, {
+            'course': str(self.advanced_course.id),
+            'target_category': 'officer',
+            'session_code': 'ADV-BLOCK-2',
+            'start_date': start_str,
+            'end_date': end_str,
+            'status': 'active',
+            'selected_trainees': [self.failed_trainee.military_number],
+            f'rank_{self.failed_trainee.military_number}': 'نقيب',
+            f'force_{self.failed_trainee.military_number}': 'القوات البرية',
+            f'unit_{self.failed_trainee.military_number}': 'سلاح الإشارة',
+            f'movement_order_date_{self.failed_trainee.military_number}': start_str,
+            f'movement_order_file_{self.failed_trainee.military_number}': SimpleUploadedFile('m2.pdf', b'pdf', content_type='application/pdf'),
+        })
+        self.assertFalse(CourseSession.objects.filter(session_code='ADV-BLOCK-2').exists())
+
+        # تسجيل الدارس الناجح في الدورة الأساسية ينجح
+        res_ok = self.client.post(create_url, {
+            'course': str(self.advanced_course.id),
+            'target_category': 'officer',
+            'session_code': 'ADV-OK-1',
+            'start_date': start_str,
+            'end_date': end_str,
+            'status': 'active',
+            'selected_trainees': [self.passed_trainee.military_number],
+            f'rank_{self.passed_trainee.military_number}': 'نقيب',
+            f'force_{self.passed_trainee.military_number}': 'القوات البرية',
+            f'unit_{self.passed_trainee.military_number}': 'سلاح الإشارة',
+            f'movement_order_date_{self.passed_trainee.military_number}': start_str,
+            f'movement_order_file_{self.passed_trainee.military_number}': SimpleUploadedFile('m3.pdf', b'pdf', content_type='application/pdf'),
+        })
+        adv_session = CourseSession.objects.filter(session_code='ADV-OK-1').first()
+        self.assertIsNotNone(adv_session)
+        self.assertTrue(adv_session.enrollments.filter(trainee=self.passed_trainee).exists())
+
+        # محاولة إلحاق غير المؤهلين عبر شاشة إدارة الدورة المنعقدة
+        manage_url = reverse('training:course_session_manage', kwargs={'session_id': adv_session.id})
+        self.client.post(manage_url, {
+            'add_extra_trainees': '1',
+            'extra_trainees': [self.failed_trainee.military_number, self.unstudied_trainee.military_number],
+        })
+        self.assertFalse(adv_session.enrollments.filter(trainee=self.failed_trainee).exists())
+        self.assertFalse(adv_session.enrollments.filter(trainee=self.unstudied_trainee).exists())
+
+        # محاولة تسجيل دارس جديد وإلحاقه مباشرةً في دورة لها متطلب أساسي
+        self.client.post(manage_url, {
+            'register_and_enroll_new_trainee': '1',
+            'military_number': '55110099',
+            'category': 'officer',
+            'name': 'دارس جديد غير مؤهل',
+            'batch': '10',
+            'enroll_in_session': '1',
+        })
+        self.assertFalse(adv_session.enrollments.filter(trainee__military_number='55110099').exists())
+
+    def test_prerequisite_options_and_validation_scoped_to_same_category(self):
+        """التحقق من حصر خيارات الربط بدورة على نفس التصنيف (مرشد مع مرشد، وخاصة مع خاصة)"""
+        import json
+        from training.models import CourseCategory, Course
+        from apps.academic.forms import CourseForm
+
+        guide_cat = CourseCategory.objects.create(name='دورات مرشد')
+        special_cat = CourseCategory.objects.create(name='دورات خاصة')
+        guide_course = Course.objects.create(category=guide_cat, name='مرشد أساسية')
+        special_course = Course.objects.create(category=special_cat, name='خاصة أساسية')
+
+        # رفض ربط دورة من تصنيف مرشد بدورة من تصنيف خاصة
+        cross_form = CourseForm(data={
+            'category': str(guide_cat.id),
+            'name': 'مرشد متقدمة',
+            'attendance_max_grade': '10',
+            'prerequisite': str(special_course.id),
+        })
+        self.assertFalse(cross_form.is_valid())
+        self.assertIn('prerequisite', cross_form.errors)
+
+        # التحقق من بيانات JSON المستخدمة لتصفية القائمة المنسدلة حسب التصنيف في شاشة الدورات
+        self.client.login(username='admin_prereq', password='Password123!')
+        res = self.client.get(reverse('training:courses_catalog'))
+        self.assertEqual(res.status_code, 200)
+        grouped = json.loads(res.context['prereq_courses_by_cat_json'])
+        guide_ids = {item['id'] for item in grouped.get(str(guide_cat.id), [])}
+        special_ids = {item['id'] for item in grouped.get(str(special_cat.id), [])}
+        self.assertIn(str(guide_course.id), guide_ids)
+        self.assertNotIn(str(special_course.id), guide_ids)
+        self.assertIn(str(special_course.id), special_ids)
+        self.assertNotIn(str(guide_course.id), special_ids)
+
+    def test_course_sessions_view_excludes_completed_sessions(self):
+        """التحقق من أن واجهة الدورات التي يتم دراستها تعرض الدورات الجارية والمخطط لها فقط وتستبعد المكتملة المعتمدة"""
+        from datetime import timedelta
+        from django.utils import timezone
+        from training.models import CourseSession
+
+        today = timezone.localdate()
+        active_session = CourseSession.objects.create(
+            course=self.basic_course,
+            session_code='ACT-101',
+            start_date=today,
+            end_date=today + timedelta(days=15),
+            status='active'
+        )
+        planned_session = CourseSession.objects.create(
+            course=self.basic_course,
+            session_code='PLN-102',
+            start_date=today + timedelta(days=20),
+            end_date=today + timedelta(days=35),
+            status='planned'
+        )
+        completed_session = CourseSession.objects.create(
+            course=self.basic_course,
+            session_code='CMP-103',
+            start_date=today - timedelta(days=30),
+            end_date=today - timedelta(days=10),
+            status='completed'
+        )
+
+        self.client.login(username='admin_prereq', password='Password123!')
+        res = self.client.get(reverse('training:course_sessions'))
+        self.assertEqual(res.status_code, 200)
+        returned_ids = set(res.context['sessions'].values_list('id', flat=True))
+        self.assertIn(active_session.id, returned_ids)
+        self.assertIn(planned_session.id, returned_ids)
+        self.assertNotIn(completed_session.id, returned_ids)
+
+    def test_session_results_sheet_military_template_rendering(self):
+        """التحقق من كشف النتيجة العام للدورات مطابق للنموذج العسكري وحساب الترتيب المشترك (م)"""
+        self.client.login(username='admin_prereq', password='Password123!')
+        
+        category = CourseCategory.objects.create(name='فئة حاسوب')
+        course = Course.objects.create(name='دورة الحاسوب الأساسية', category=category, attendance_max_grade=10.00)
+        subject1 = Subject.objects.create(course=course, name='مقدمة', max_grade=100.00)
+        subject2 = Subject.objects.create(course=course, name='وورد', max_grade=100.00)
+
+        session = CourseSession.objects.create(
+            course=course,
+            session_code='خاصة رقم (4) الشئون المالية',
+            start_date=date(2026, 8, 11),
+            end_date=date(2026, 9, 11),
+            status='completed',
+            attendance_max_grade=10.00
+        )
+
+        trainee1 = Trainee.objects.create(military_number='2620220012', name='سعد عبد المحمود أحمد سعيد', category='nco')
+        trainee2 = Trainee.objects.create(military_number='2620220075', name='يوسف حسن محمد عبد الله', category='nco')
+        trainee3 = Trainee.objects.create(military_number='2620220080', name='مصطفى أحمد عبد الله', category='nco')
+
+        en1 = CourseEnrollment.objects.create(session=session, trainee=trainee1, current_rank='رقيب', current_unit='إدارة الشئون المالية', attendance_score=10.00, is_graded=True)
+        en2 = CourseEnrollment.objects.create(session=session, trainee=trainee2, current_rank='رقيب', current_unit='إدارة الشئون المالية', attendance_score=10.00, is_graded=True)
+        en3 = CourseEnrollment.objects.create(session=session, trainee=trainee3, current_rank='عريف', current_unit='إدارة الشئون المالية', attendance_score=9.50, is_graded=True)
+
+        TraineeSubjectGrade.objects.create(enrollment=en1, subject=subject1, score=88.00)
+        TraineeSubjectGrade.objects.create(enrollment=en1, subject=subject2, score=100.00)
+        en1.calculate_results()
+
+        TraineeSubjectGrade.objects.create(enrollment=en2, subject=subject1, score=88.00)
+        TraineeSubjectGrade.objects.create(enrollment=en2, subject=subject2, score=100.00)
+        en2.calculate_results()
+
+        TraineeSubjectGrade.objects.create(enrollment=en3, subject=subject1, score=88.00)
+        TraineeSubjectGrade.objects.create(enrollment=en3, subject=subject2, score=98.00)
+        en3.calculate_results()
+
+        response = self.client.get(reverse('training:session_results_sheet', kwargs={'session_id': session.id}))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode('utf-8')
+
+        # التحقق من وجود الترويسة وسري
+        self.assertIn('ســــري', html)
+        self.assertIn('المـــــــــــــــــــــــــواد', html)
+        self.assertIn('(أ)', html)
+        self.assertIn('(ب)', html)
+        self.assertIn('(ج)', html)
+        self.assertIn('(د)', html)
+        self.assertIn('(هـ)', html)
+        # التحقق من حساب الترتيب مع المشترك (م)
+        self.assertIn('الأول', html)
+        self.assertIn('الأول م', html)
+        self.assertIn('الثالث', html)
+
 
 
 

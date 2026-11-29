@@ -162,6 +162,14 @@ class Course(models.Model):
         default=10.00,
         verbose_name='درجة المواظبة'
     )
+    prerequisite = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='dependent_courses',
+        verbose_name='الدورة المرتبطة (المتطلب الأساسي)'
+    )
     description = models.TextField(
         blank=True,
         null=True,
@@ -180,6 +188,21 @@ class Course(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.category.name})"
+
+    def clean(self):
+        super().clean()
+        if self.prerequisite_id and self.category_id and self.prerequisite.category_id != self.category_id:
+            raise ValidationError({'prerequisite': 'يجب أن تكون الدورة المرتبطة (المتطلب الأساسي) من نفس تصنيف الدورة.'})
+        if self.prerequisite_id and self.pk:
+            if self.prerequisite_id == self.pk:
+                raise ValidationError({'prerequisite': 'لا يمكن ربط الدورة بنفسها كمتطلب سابق.'})
+            visited = {self.pk}
+            curr = self.prerequisite
+            while curr is not None:
+                if curr.pk in visited:
+                    raise ValidationError({'prerequisite': 'لا يمكن إنشاء سلسلة ربط دائرية بين الدورات.'})
+                visited.add(curr.pk)
+                curr = curr.prerequisite
 
     @classmethod
     def generate_unique_course_number(cls, category=None):
@@ -879,8 +902,18 @@ def has_trainee_passed_course(trainee, course):
         trainee=trainee,
         session__course=course,
         is_graded=True,
+        is_dropped=False,
         percentage__gte=50.0
     ).exclude(grade_label__icontains='راسب').select_related('session').first()
+
+
+def get_missing_prerequisite(trainee, course):
+    """التحقق من استيفاء المتطلب السابق للدورة؛ يُرجع الدورة المطلوبة إن لم يجتزها الدارس أو None"""
+    if not course or not course.prerequisite_id:
+        return None
+    if has_trainee_passed_course(trainee, course.prerequisite):
+        return None
+    return course.prerequisite
 
 
 class TraineeSubjectGrade(models.Model):

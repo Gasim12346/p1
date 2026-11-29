@@ -2,7 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    # بوابة امتحانات خاصة: امتحانات تحديد المستوى
+    # بوابة امتحانات تحديد المستوى
     path('special-exams/placement/', views.placement_exams_list_view, name='placement_exams_list'),
     path('special-exams/placement/save/', views.placement_exam_save_api, name='placement_exam_save_api'),
     path('special-exams/placement/<int:exam_id>/delete/', views.placement_exam_delete_api, name='placement_exam_delete_api'),

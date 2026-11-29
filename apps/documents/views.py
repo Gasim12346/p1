@@ -21,7 +21,7 @@ from apps.core.permissions import (
     is_admin_user, admin_access_required, admin_required,
     is_registrar_user, registrar_required,
     is_supervisor_user, is_instructor_user, get_user_instructor,
-    has_permission, check_institute_access
+    has_permission, get_default_permissions_for_role, check_institute_access
 )
 from training.models import (
     Institute, Instructor, SessionSubjectInstructor,
@@ -51,7 +51,14 @@ def certificate_view(request, enrollment_id):
         pk=enrollment_id
     )
     check_institute_access(request, enrollment)
-    if not (is_admin_user(request.user) or is_registrar_user(request.user) or is_supervisor_user(request.user) or has_permission(request.user, 'certificates', 'view') or (hasattr(request.user, 'profile') and request.user.profile.can_view)):
+    user_profile = getattr(request.user, 'profile', None)
+    is_customized_matrix = bool(
+        user_profile and isinstance(user_profile.permissions_matrix, dict) and user_profile.permissions_matrix and (
+            user_profile.role == UserRole.CUSTOM or
+            user_profile.permissions_matrix != get_default_permissions_for_role(user_profile.role)
+        )
+    )
+    if not (has_permission(request.user, 'certificates', 'view') or has_permission(request.user, 'certificates', 'issue') or (not is_customized_matrix and user_profile and user_profile.can_view)):
         raise PermissionDenied("إجراء محظور: حسابك لا يملك صلاحية استعراض الشهادات في المنظومة.")
 
     if enrollment.is_dropped:
@@ -107,7 +114,14 @@ def certificate_detailed_view(request, enrollment_id):
         pk=enrollment_id
     )
     check_institute_access(request, enrollment)
-    if not (is_admin_user(request.user) or is_registrar_user(request.user) or is_supervisor_user(request.user) or has_permission(request.user, 'certificates', 'view') or (hasattr(request.user, 'profile') and request.user.profile.can_view)):
+    user_profile = getattr(request.user, 'profile', None)
+    is_customized_matrix = bool(
+        user_profile and isinstance(user_profile.permissions_matrix, dict) and user_profile.permissions_matrix and (
+            user_profile.role == UserRole.CUSTOM or
+            user_profile.permissions_matrix != get_default_permissions_for_role(user_profile.role)
+        )
+    )
+    if not (has_permission(request.user, 'certificates', 'view') or has_permission(request.user, 'certificates', 'issue') or (not is_customized_matrix and user_profile and user_profile.can_view)):
         raise PermissionDenied("إجراء محظور: حسابك لا يملك صلاحية استعراض الشهادات في المنظومة.")
 
     if enrollment.is_dropped:
@@ -187,7 +201,14 @@ def movement_order_view(request, enrollment_id):
         pk=enrollment_id
     )
     check_institute_access(request, enrollment)
-    if not (is_admin_user(request.user) or is_supervisor_user(request.user) or is_registrar_user(request.user) or has_permission(request.user, 'movement_orders', 'view') or (hasattr(request.user, 'profile') and request.user.profile.can_view)):
+    user_profile = getattr(request.user, 'profile', None)
+    is_customized_matrix = bool(
+        user_profile and isinstance(user_profile.permissions_matrix, dict) and user_profile.permissions_matrix and (
+            user_profile.role == UserRole.CUSTOM or
+            user_profile.permissions_matrix != get_default_permissions_for_role(user_profile.role)
+        )
+    )
+    if not (has_permission(request.user, 'movement_orders', 'view') or has_permission(request.user, 'movement_orders', 'issue') or (not is_customized_matrix and user_profile and user_profile.can_view)):
         raise PermissionDenied("إجراء محظور: حسابك لا يملك صلاحية استعراض أوامر التحرك في المنظومة.")
 
     # التحقق من شروط استخراج أمر التحرك (يصدر في حالتين: 1. بعد اعتماد الدورة واكتمالها، أو 2. أثناء الدورة عند قطع الدورة عن الدارس)
@@ -281,6 +302,9 @@ def movement_order_view(request, enrollment_id):
 @admin_access_required
 def certificate_settings_update_view(request):
     """حفظ التعديلات على شكل وبيانات وتوقيعات ولوغهات الشهادة الرسمية"""
+    if not has_permission(request.user, 'settings', 'edit'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل قوالب وإعدادات الشهادة.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=certificate#pane-certificate")
     cert_settings = CertificateSettings.get_settings(institute=request.institute)
     if request.method == 'POST':
         # إعادة تعيين اللوغو الأيمن إذا طلب
@@ -326,6 +350,9 @@ def certificate_settings_update_view(request):
 @admin_access_required
 def movement_order_settings_update_view(request):
     """حفظ التعديلات على شكل وبيانات ونصوص وتوقيعات أمر التحرك الرسمي"""
+    if not has_permission(request.user, 'settings', 'edit'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية تعديل قوالب وإعدادات أمر التحرك.')
+        return redirect(f"{reverse('training:admin_dashboard')}?tab=certificate#subpane-movement-order")
     movement_settings = MovementOrderSettings.get_settings(institute=request.institute)
     if request.method == 'POST':
         # إعادة تعيين العلامة المائية إذا طلب

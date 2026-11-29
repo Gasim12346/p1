@@ -1,5 +1,6 @@
 from decimal import Decimal
 from django import forms
+from django.db.models import Q
 from apps.academic.models import Instructor, CourseCategory, Course, Subject, CourseSession
 from apps.trainees.models import Trainee
 from apps.core.forms import validate_and_clean_phone
@@ -95,7 +96,7 @@ class InstructorForm(forms.ModelForm):
 class CourseForm(forms.ModelForm):
     class Meta:
         model = Course
-        fields = ['category', 'course_number', 'name', 'attendance_max_grade', 'description']
+        fields = ['category', 'course_number', 'name', 'attendance_max_grade', 'prerequisite', 'description']
         widgets = {
             'category': forms.Select(attrs={
                 'class': 'form-select form-select-lg',
@@ -117,6 +118,9 @@ class CourseForm(forms.ModelForm):
                 'placeholder': '10',
                 'value': '10',
             }),
+            'prerequisite': forms.Select(attrs={
+                'class': 'form-select form-select-lg',
+            }),
             'description': forms.Textarea(attrs={
                 'class': 'form-control',
                 'rows': 3,
@@ -128,12 +132,22 @@ class CourseForm(forms.ModelForm):
             'course_number': 'رقم/رمز الدورة (توليد تلقائي)',
             'name': 'اسم الدورة *',
             'attendance_max_grade': 'درجة المواظبة *',
+            'prerequisite': 'ربط بدورة (متطلب أساسي - اختياري)',
             'description': 'الوصف والأهداف',
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, institute=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['course_number'].required = False
+        if 'prerequisite' in self.fields:
+            self.fields['prerequisite'].required = False
+            self.fields['prerequisite'].empty_label = '-- بدون ربط بدورة سابقة (دورة مستقلة) --'
+            qs = Course.objects.select_related('category').order_by('category__name', 'name')
+            if institute:
+                qs = qs.filter(Q(institute=institute) | Q(institute__isnull=True))
+            if self.instance and self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            self.fields['prerequisite'].queryset = qs
         if 'attendance_max_grade' in self.fields:
             self.fields['attendance_max_grade'].required = False
             if not self.instance.pk:
@@ -141,6 +155,28 @@ class CourseForm(forms.ModelForm):
             elif self.instance and self.instance.attendance_max_grade is not None:
                 if self.instance.attendance_max_grade == int(self.instance.attendance_max_grade):
                     self.initial['attendance_max_grade'] = int(self.instance.attendance_max_grade)
+
+    def clean_prerequisite(self):
+        prereq = self.cleaned_data.get('prerequisite')
+        if prereq and self.instance and self.instance.pk:
+            if prereq.pk == self.instance.pk:
+                raise forms.ValidationError('لا يمكن ربط الدورة بنفسها كمتطلب سابق.')
+            visited = {self.instance.pk}
+            curr = prereq
+            while curr is not None:
+                if curr.pk in visited:
+                    raise forms.ValidationError('لا يمكن إنشاء سلسلة ربط دائرية بين الدورات.')
+                visited.add(curr.pk)
+                curr = curr.prerequisite
+        return prereq
+
+    def clean(self):
+        cleaned_data = super().clean()
+        category = cleaned_data.get('category')
+        prereq = cleaned_data.get('prerequisite')
+        if category and prereq and prereq.category_id != category.id:
+            self.add_error('prerequisite', 'يجب أن تكون الدورة المرتبطة (المتطلب الأساسي) من نفس تصنيف الدورة.')
+        return cleaned_data
 
     def clean_attendance_max_grade(self):
         val = self.cleaned_data.get('attendance_max_grade')

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load l10n %}
 
-{% block title %}رصد درجات الدورة | {{ session.course.name }}{% endblock %}
+{% block title %}{% if is_locked %}نتائج وشهادات الدورة{% else %}رصد درجات الدورة{% endif %} | {{ session.course.name }}{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -45,7 +45,9 @@
             <a href="{% url 'training:results_center' %}" class="text-decoration-none">النتيجة والشهادات</a>
             {% endif %}
         </li>
-        <li class="breadcrumb-item active" aria-current="page">رصد درجات دورة: {{ session.course.name }} ({{ session.session_code }})</li>
+        <li class="breadcrumb-item active" aria-current="page">
+            {% if is_locked %}نتائج وشهادات دورة:{% else %}رصد درجات دورة:{% endif %} {{ session.course.name }} ({{ session.session_code }})
+        </li>
     </ol>
 </nav>
 
@@ -86,9 +88,9 @@
             </a>
             {% endif %}
             <a href="{% url 'training:session_discipline_attendance' session.id %}"
-                class="btn btn-success text-white fw-bold rounded-3 px-3 shadow-sm d-inline-flex align-items-center gap-1">
-                <i class="bi bi-calendar-check"></i>
-                <span>رصد الحضور والضبط</span>
+                class="btn {% if is_locked %}btn-secondary{% else %}btn-success text-white{% endif %} fw-bold rounded-3 px-3 shadow-sm d-inline-flex align-items-center gap-1">
+                <i class="bi {% if is_locked %}bi-lock-fill{% else %}bi-calendar-check{% endif %}"></i>
+                <span>{% if is_locked %}سجل الحضور والضبط (مقفل){% else %}رصد الحضور والضبط{% endif %}</span>
             </a>
             <a href="{% url 'training:session_results_sheet' session.id %}" target="_blank"
                 class="btn btn-warning text-dark fw-bold rounded-3 px-3 shadow-sm d-inline-flex align-items-center gap-1">
@@ -176,7 +178,11 @@
             <div>
                 <h5 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-table text-primary"></i>
+                    {% if is_locked %}
+                    جدول نتائج الدارسين والنسب والتقديرات والشهادات المعتمدة
+                    {% else %}
                     جدول رصد درجات الدارسين واحتساب النسب والتقديرات
+                    {% endif %}
                 </h5>
             </div>
             <div class="d-flex align-items-center gap-3">
@@ -243,11 +249,19 @@
                             <span class="badge bg-primary bg-opacity-10 text-primary font-monospace mb-1">
                                 العظمى: {{ session.attendance_max_grade|natural_number }}
                             </span>
+                            {% if not is_locked %}
                             <div>
                                 <a href="{% url 'training:session_discipline_attendance' session.id %}" class="btn btn-xs btn-outline-success py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;" title="فتح كشف رصد الحضور والضبط">
                                     <i class="bi bi-pencil-square me-1"></i>رصد الحضور والضبط
                                 </a>
                             </div>
+                            {% else %}
+                            <div>
+                                <span class="badge bg-secondary bg-opacity-25 text-secondary py-0 px-2 rounded-pill fw-bold" style="font-size: 0.72rem;">
+                                    <i class="bi bi-lock-fill me-1"></i>مقفل ومعتمد
+                                </span>
+                            </div>
+                            {% endif %}
                         </th>
 
                         <!-- النتائج التلقائية المحسوبة -->
@@ -300,8 +314,8 @@
                         <td class="text-center p-2">
                             {% if item.subject.id in allowed_subject_ids and not is_locked %}
                             <input type="number" name="grade_{{ en.trainee.military_number }}_{{ item.subject.id }}"
-                                class="form-control grade-input subject-grade mx-auto text-center" min="0.1"
-                                max="{{ item.subject.max_grade|unlocalize }}" step="0.5"
+                                class="form-control grade-input subject-grade mx-auto text-center" min="0"
+                                max="{{ item.subject.max_grade|unlocalize }}" step="any"
                                 data-max="{{ item.subject.max_grade|unlocalize }}" placeholder="-" {% if item.score is not None %}value="{{ item.score|unlocalize }}"{% endif %}
                                 oninput="calculateRow(this, true)">
                             {% else %}
@@ -327,8 +341,10 @@
                                     <i class="bi bi-slash-circle-fill me-1"></i>تم قطع الدورة
                                 </span>
                                 {% else %}
-                                <div class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold fs-6 font-monospace" title="درجة الضبط والربط المحتسبة من كشف الحضور والضبط">
-                                    {{ en.attendance_score|default:session.attendance_max_grade|floatformat:2 }} / {{ session.attendance_max_grade }}
+                                <div class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold fs-6 font-monospace readonly-attendance-grade"
+                                     data-score="{% if en.is_dropped %}0.00{% elif en.attendance_score is not None %}{{ en.attendance_score|unlocalize }}{% else %}{{ session.attendance_max_grade|unlocalize|default:'10.00' }}{% endif %}"
+                                     title="درجة الضبط والربط المحتسبة من كشف الحضور والضبط">
+                                    {% if en.attendance_score is not None %}{{ en.attendance_score|floatformat:2 }}{% else %}{{ session.attendance_max_grade|floatformat:2 }}{% endif %} / {{ session.attendance_max_grade }}
                                 </div>
                                 {% endif %}
 
@@ -341,6 +357,10 @@
                                     id="att_input_{{ en.id }}" class="attendance-grade"
                                     data-max="{{ session.attendance_max_grade|unlocalize }}"
                                     value="{% if en.is_dropped %}0.00{% elif en.attendance_score is not None %}{{ en.attendance_score|unlocalize }}{% else %}{{ session.attendance_max_grade|unlocalize|default:'10.00' }}{% endif %}">
+                                {% elif is_locked %}
+                                <span class="small text-muted" style="font-size: 0.72rem;">
+                                    <i class="bi bi-lock-fill text-secondary"></i> معتمد ومقفل
+                                </span>
                                 {% endif %}
                             </div>
                         </td>
@@ -633,6 +653,7 @@
 {% block extra_js %}
 <script>
     const TOTAL_POSSIBLE_SCORE = parseFloat("{{ total_possible_score|unlocalize }}") || 100.0;
+    const IS_SESSION_LOCKED = {{ is_locked|yesno:"true,false" }};
 
     // حساب درجات الصف لحظياً عند الكتابة مع التحقق الصارم من الحدود
     function calculateRow(inputElement, isUserEdit = false) {
@@ -670,11 +691,11 @@
                 input.removeAttribute('title');
             } else {
                 const val = parseFloat(valStr);
-                if (isNaN(val) || val <= 0 || val > maxVal) {
+                if (isNaN(val) || val < 0 || val > maxVal) {
                     allSubjectsFilled = false;
                     hasInvalidInput = true;
                     input.classList.add('is-invalid', 'border-danger', 'bg-danger-subtle');
-                    input.title = `تنبيه: الدرجة يجب أن تكون أكبر من صفر ولا تتجاوز ${maxVal} (منع الصفر والسالب)`;
+                    input.title = `تنبيه: الدرجة يجب ألا تكون أقل من صفر ولا تتجاوز ${maxVal} (منع القيم السالبة وتجاوز الحد الأقصى)`;
                 } else {
                     input.classList.remove('is-invalid', 'border-danger', 'bg-danger-subtle');
                     input.removeAttribute('title');
@@ -846,10 +867,12 @@
             });
         }
 
-        const rows = document.querySelectorAll('.student-row');
-        rows.forEach(row => {
-            calculateRow(row, false);
-        });
+        if (!IS_SESSION_LOCKED) {
+            const rows = document.querySelectorAll('.student-row');
+            rows.forEach(row => {
+                calculateRow(row, false);
+            });
+        }
 
         // ربط نافذة الضبط والربط عند الفتح عبر Bootstrap
         const discModalEl = document.getElementById('disciplineModal');

@@ -204,16 +204,20 @@
                 <span>العودة لسجل الامتحانات</span>
             </a>
             {% endif %}
+            {% if user_perms.placement_exams.sheet %}
             <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank" id="extractResultBtn"
                 class="btn btn-warning text-dark fw-bold rounded-3 px-3 shadow-sm d-inline-flex align-items-center gap-1"
                 title="استخراج نتيجة الامتحان المعتمدة وفق النموذج الرسمي">
                 <i class="bi bi-printer-fill"></i>
                 <span id="extractBtnLabel">استخراج النتيجة</span>
             </a>
+            {% endif %}
+            {% if user_perms.placement_exams.view %}
             <a href="{% url 'training:placement_exams_list' %}" class="btn btn-outline-light rounded-3 px-3 d-inline-flex align-items-center gap-1">
                 <i class="bi bi-clipboard2-check"></i>
                 <span>بوابة الامتحانات</span>
             </a>
+            {% endif %}
         </div>
     </div>
 
@@ -497,8 +501,8 @@
                         <td class="text-center p-2 col-theory">
                             <div class="input-wrap-theory">
                                 <input type="number" name="theory_{{ t.military_number }}"
-                                    class="form-control grade-input theory-input mx-auto" min="0.1"
-                                    max="{{ exam.theory_max_grade|default:60 }}" step="0.5"
+                                    class="form-control grade-input theory-input mx-auto" min="0"
+                                    max="{{ exam.theory_max_grade|default:60 }}" step="any"
                                     data-max="{{ exam.theory_max_grade|default:60 }}" placeholder="-"
                                     value="{% if t.action != 'retain' and t.current_theory is not None %}{{ t.current_theory|unlocalize }}{% endif %}"
                                     oninput="recalculateStudentRow('{{ t.military_number }}')" {% if t.action == 'retain' %}style="display: none;" {% endif %}
@@ -507,7 +511,7 @@
                                     {% endif %}>
                                     <span class="adopted-grade-box" title="تم اعتماد درجة النظري من النتيجة السابقة">
                                         <i class="bi bi-check-lg"></i>
-                                        <span class="val-theory">{% if t.prev_theory %}{{ t.prev_theory|unlocalize }}{% else %}{{ t.prev_total|unlocalize }}{% endif %}</span>
+                                        <span class="val-theory">{% if t.prev_theory %}{{ t.prev_theory|unlocalize }}{% elif t.current_theory %}{{ t.current_theory|unlocalize }}{% else %}{{ t.prev_total|unlocalize }}{% endif %}</span>
                                     </span>
                                 </div>
                             </div>
@@ -517,8 +521,8 @@
                         <td class="text-center p-2 col-practical">
                             <div class="input-wrap-practical">
                                 <input type="number" name="practical_{{ t.military_number }}"
-                                    class="form-control grade-input practical-input mx-auto" min="0.1"
-                                    max="{{ exam.practical_max_grade|default:40 }}" step="0.5"
+                                    class="form-control grade-input practical-input mx-auto" min="0"
+                                    max="{{ exam.practical_max_grade|default:40 }}" step="any"
                                     data-max="{{ exam.practical_max_grade|default:40 }}" placeholder="-"
                                     value="{% if t.action != 'retain' and t.current_practical is not None %}{{ t.current_practical|unlocalize }}{% endif %}"
                                     oninput="recalculateStudentRow('{{ t.military_number }}')" {% if t.action == 'retain' %}style="display: none;" {% endif %}
@@ -526,7 +530,7 @@
                                 <div class="adopted-display-practical" {% if t.action != 'retain' %}style="display: none;" {% endif %}>
                                     <span class="adopted-grade-box" title="تم اعتماد درجة العملي من النتيجة السابقة">
                                         <i class="bi bi-check-lg"></i>
-                                        <span class="val-practical">{% if t.prev_practical %}{{ t.prev_practical|unlocalize }}{% else %}0{% endif %}</span>
+                                        <span class="val-practical">{% if t.prev_practical %}{{ t.prev_practical|unlocalize }}{% elif t.current_practical %}{{ t.current_practical|unlocalize }}{% else %}0{% endif %}</span>
                                     </span>
                                 </div>
                             </div>
@@ -632,23 +636,29 @@
                     <i class="bi bi-lock-fill"></i>
                     <span>النتائج معتمدة رسمياً ومقفلة بالكامل</span>
                 </div>
+                {% if user_perms.placement_exams.sheet %}
                 <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank"
                     class="btn btn-warning text-dark fw-bold px-4 py-2 rounded-3 shadow d-inline-flex align-items-center gap-2">
                     <i class="bi bi-printer-fill"></i>
                     <span>طباعة كشف النتيجة المعتمد</span>
                 </a>
+                {% endif %}
                 {% else %}
+                {% if can_save_scores %}
                 <button type="button"
                     class="btn btn-outline-primary fw-bold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2"
                     onclick="saveGradesBackend(false)">
                     <i class="bi bi-file-earmark-arrow-down"></i>
                     <span>حفظ كمسودة</span>
                 </button>
+                {% endif %}
+                {% if can_approve_scores %}
                 <button type="submit" id="btnSubmitPlacementGrades"
                     class="btn btn-primary btn-lg fw-bold px-4 py-2 rounded-3 shadow d-inline-flex align-items-center justify-content-center gap-2">
                     <i class="bi bi-patch-check-fill"></i>
                     <span>اعتماد ورصد الدرجات</span>
                 </button>
+                {% endif %}
                 {% endif %}
             </div>
         </div>
@@ -760,7 +770,7 @@
 
         const pTime = new Date(pYear, pMonth, pDay).getTime();
         const cTime = new Date(cYear, cMonth, cDay).getTime();
-        if (cTime < pTime) return false;
+        if (cTime < pTime) return true;
 
         // حساب تاريخ الذكرى الشهرية السادسة
         const targetYear = pYear + Math.floor((pMonth + 6) / 12);
@@ -1067,7 +1077,7 @@
                     <!-- درجة النظري -->
                     <td class="text-center p-2 col-theory">
                         <input type="number" name="theory_${militaryNum}" class="form-control grade-input theory-input mx-auto"
-                               min="0" max="${THEORY_MAX_SCORE}" step="0.5" data-max="${THEORY_MAX_SCORE}" placeholder="-"
+                               min="0" max="${THEORY_MAX_SCORE}" step="any" data-max="${THEORY_MAX_SCORE}" placeholder="-"
                                value="${isRetain ? '' : curTheoryVal}"
                                ${isRetain ? 'style="display: none;"' : ''} 
                                ${attendance === 'absent' && !isRetain ? 'disabled value="0"' : ''}
@@ -1080,7 +1090,7 @@
                     <!-- درجة العملي -->
                     <td class="text-center p-2 col-practical">
                         <input type="number" name="practical_${militaryNum}" class="form-control grade-input practical-input mx-auto"
-                               min="0" max="${PRACTICAL_MAX_SCORE}" step="0.5" data-max="${PRACTICAL_MAX_SCORE}" placeholder="-"
+                               min="0" max="${PRACTICAL_MAX_SCORE}" step="any" data-max="${PRACTICAL_MAX_SCORE}" placeholder="-"
                                value="${isRetain ? '' : curPracticalVal}"
                                ${isRetain ? 'style="display: none;"' : ''} 
                                ${attendance === 'absent' && !isRetain ? 'disabled value="0"' : ''}
@@ -1610,26 +1620,35 @@
                     const msgEl = document.getElementById('saveModalMessage');
                     if (msgEl) {
                         msgEl.innerHTML = `
-                            تم اعتماد نتائج امتحان تحديد المستوى وتحديث حالة السجل في قاعدة البيانات بنجاح إلى «تم اعتماد النتائج».<br>
+                            تم اعتماد نتائج امتحان تحديد المستوى بنجاح ونقله إلى واجهة النتيجة.<br>
                             <div class="mt-3 p-3 bg-light rounded-3 border text-center">
-                                <span class="text-success fw-bold d-block mb-2">
-                                    <i class="bi bi-shield-lock-fill me-1"></i> أصبحت النتائج معتمدة رسمياً ومقفلة ضد التعديل.
+                                <span class="text-success fw-bold d-block mb-3">
+                                    <i class="bi bi-shield-lock-fill me-1"></i> أصبحت النتائج معتمدة ومقفلة رسمياً، وتم نقل الامتحان إلى سجل النتائج.
                                 </span>
-                                <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank" class="btn btn-warning text-dark fw-bold px-3 py-2 rounded-2 shadow-sm d-inline-flex align-items-center gap-1">
-                                    <i class="bi bi-printer-fill"></i>
-                                    <span>فتح وطباعة كشف النتيجة المعتمد الآن</span>
-                                </a>
+                                <div class="d-flex flex-wrap justify-content-center gap-2">
+                                    <a href="{% url 'training:results_center' %}?tab=archive&archive_record_type=placement" class="btn btn-primary fw-bold px-3 py-2 rounded-2 shadow-sm d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-award-fill"></i>
+                                        <span>الانتقال لواجهة النتيجة (السجل التاريخي)</span>
+                                    </a>
+                                    <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank" class="btn btn-warning text-dark fw-bold px-3 py-2 rounded-2 shadow-sm d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-printer-fill"></i>
+                                        <span>طباعة كشف النتيجة المعتمد</span>
+                                    </a>
+                                    <a href="{% url 'training:placement_exams_list' %}" class="btn btn-outline-secondary px-3 py-2 rounded-2">
+                                        <span>العودة لواجهة امتحانات تحديد المستوى</span>
+                                    </a>
+                                </div>
                             </div>
                         `;
                     }
                     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
                     modal.show();
                     modalEl.addEventListener('hidden.bs.modal', function() {
-                        window.location.reload();
+                        window.location.href = "{% url 'training:results_center' %}?tab=archive&archive_record_type=placement";
                     }, { once: true });
                 } else {
                     alert('تم اعتماد ورصد الدرجات بنجاح في قاعدة البيانات.');
-                    window.location.reload();
+                    window.location.href = "{% url 'training:results_center' %}?tab=archive&archive_record_type=placement";
                 }
             } else {
                 const modalEl = document.getElementById('saveSuccessModal');

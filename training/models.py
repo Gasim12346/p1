@@ -33,6 +33,7 @@ from apps.academic.models import (
     SessionSubjectInstructor,
     CourseEnrollment,
     has_trainee_passed_course,
+    get_missing_prerequisite,
     TraineeSubjectGrade,
     DisciplineInfraction,
 )
@@ -67,6 +68,7 @@ __all__ = [
     'SessionSubjectInstructor',
     'CourseEnrollment',
     'has_trainee_passed_course',
+    'get_missing_prerequisite',
     'TraineeSubjectGrade',
     'DisciplineInfraction',
     'CertificateSettings',

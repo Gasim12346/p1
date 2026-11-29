@@ -20,7 +20,7 @@ from django.http import JsonResponse
 
 from apps.core.models import Institute, SystemSettings
 from apps.documents.models import CertificateSettings
-from apps.core.permissions import is_instructor_user, is_admin_user
+from apps.core.permissions import is_instructor_user, is_admin_user, has_permission
 from apps.academic.models import Instructor
 from apps.trainees.models import Trainee, TraineeRelative
 from .models import (
@@ -170,6 +170,16 @@ def get_candidate_previous_result(military_number, current_order=None, receipt_d
         is_graded=True,
         total_score__isnull=False
     )
+    # البحث أيضاً بالمطابقة عبر معرف الدارس (trainee FK) في حال اختلاف اللقطة
+    trainee_qs = PlacementExamCandidate.objects.filter(
+        trainee__military_number=mil_str,
+        order__status=PlacementExamStatus.APPROVED,
+        is_graded=True,
+        total_score__isnull=False
+    )
+    # دمج نتائج البحثين لضمان العثور على جميع النتائج السابقة
+    qs = (qs | trainee_qs).distinct()
+    
     if current_order and getattr(current_order, 'id', None):
         qs = qs.exclude(order_id=current_order.id)
 
@@ -193,6 +203,8 @@ def get_candidate_previous_result(military_number, current_order=None, receipt_d
     ref_date = receipt_date
     if not ref_date and current_order and getattr(current_order, 'receipt_date', None):
         ref_date = current_order.receipt_date
+    if not ref_date and current_order and getattr(current_order, 'exam_date', None):
+        ref_date = current_order.exam_date
     if not ref_date:
         ref_date = timezone.now().date()
     elif isinstance(ref_date, str):
@@ -202,8 +214,9 @@ def get_candidate_previous_result(military_number, current_order=None, receipt_d
             ref_date = timezone.now().date()
 
     exam_date = prev_cand.order.exam_date
-    diff_days = (ref_date - exam_date).days if (ref_date and exam_date) else 999
-    is_valid = (0 <= diff_days <= 180)
+    diff_days = (ref_date - exam_date).days if (ref_date and exam_date) else 0
+    # النتيجة تعتبر صالحة طالما لم يمضِ عليها أكثر من 180 يوماً (6 أشهر تقويمية) أو منعقدة ضمن نفس الفترة
+    is_valid = (-30 <= diff_days <= 180)
 
     source_display = f"{prev_cand.order.purpose} ({prev_cand.order.order_code or f'طلب #{prev_cand.order.internal_order_number}'})"
     theory = float(prev_cand.theory_score) if prev_cand.theory_score is not None else None
@@ -259,6 +272,8 @@ def _order_to_dict(order):
             'force': c.force_snapshot,
             'unit': c.unit_snapshot,
             'attendance_status': c.attendance_status,
+            'action': c.action_type or ('retain' if c.is_transferred else 'exam'),
+            'is_transferred': c.is_transferred,
             'theory_score': float(c.theory_score) if c.theory_score is not None else None,
             'practical_score': float(c.practical_score) if c.practical_score is not None else None,
             'total_score': float(c.total_score) if c.total_score is not None else None,
@@ -322,12 +337,18 @@ def _order_to_dict(order):
 @login_required
 def placement_exams_list_view(request):
     """شاشة قائمة امتحانات تحديد المستوى (عرض البطاقات والعرض الجدولي مع البحث والفلترة)"""
-    if is_instructor_user(request.user) and not is_admin_user(request.user):
+    if is_instructor_user(request.user) and not is_admin_user(request.user) and not has_permission(request.user, 'placement_exams', 'view'):
         messages.warning(request, 'صلاحيات حسابك محصورة في صفحة رصد نتائج المواد المكلف بها فقط.')
         return redirect('training:results_center')
 
-    # جلب الأوامر المسجلة في قاعدة البيانات
-    db_orders = PlacementExamOrder.objects.select_related('supervisor').prefetch_related('candidates').all()
+    if not has_permission(request.user, 'placement_exams', 'view'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض بوابة امتحانات تحديد المستوى.')
+        return redirect('training:home')
+
+    # جلب الأوامر المسجلة في قاعدة البيانات (فقط الامتحانات غير المعتمدة - أي لم يتم رصد درجاتها بعد)
+    db_orders = PlacementExamOrder.objects.select_related('supervisor').prefetch_related('candidates').exclude(
+        status=PlacementExamStatus.APPROVED
+    ).all()
     
     # دمج بيانات قاعدة البيانات مع العينات النموذجية إن وُجدت
     exams = []
@@ -335,7 +356,11 @@ def placement_exams_list_view(request):
         for o in db_orders:
             exams.append(_order_to_dict(o))
     else:
-        exams = get_sample_placement_exams()
+        # فحص إذا كانت هناك أوامر معتمدة فقط (تم نقلها جميعاً لواجهة النتائج)
+        all_orders_exist = PlacementExamOrder.objects.exists()
+        if not all_orders_exist:
+            exams = get_sample_placement_exams()
+        # else: exams remains empty - all orders are approved and moved to results
 
     available_statuses = [
         ('all', 'جميع الحالات'),
@@ -434,12 +459,6 @@ def placement_results_entry_view(request, exam_id):
 
     # معالجة طلب الحفظ أو الاعتماد عبر POST
     if request.method == 'POST':
-        if order and order.status == PlacementExamStatus.APPROVED:
-            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-                return JsonResponse({'success': False, 'error': 'إجراء محظور: نتائج هذا الامتحان معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد الدرجات.'}, status=403)
-            messages.error(request, 'إجراء محظور: نتائج هذا الامتحان معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد الدرجات.')
-            return redirect('training:placement_results_entry', exam_id=exam_id)
-
         post_data = {}
         if request.content_type == 'application/json':
             try:
@@ -451,6 +470,26 @@ def placement_results_entry_view(request, exam_id):
 
         action = post_data.get('action', 'save')
         is_approval = bool(post_data.get('is_approval', False) or action == 'approve')
+
+        if is_approval:
+            if not has_permission(request.user, 'placement_exams', 'approve'):
+                if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                    return JsonResponse({'success': False, 'error': 'إجراء محظور: حسابك لا يملك صلاحية اعتماد نتائج امتحانات تحديد المستوى.'}, status=403)
+                messages.error(request, 'إجراء محظور: حسابك لا يملك صلاحية اعتماد نتائج امتحانات تحديد المستوى.')
+                return redirect('training:placement_results_entry', exam_id=exam_id)
+        else:
+            if not has_permission(request.user, 'placement_exams', 'grade'):
+                if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                    return JsonResponse({'success': False, 'error': 'إجراء محظور: حسابك لا يملك صلاحية رصد درجات امتحانات تحديد المستوى.'}, status=403)
+                messages.error(request, 'إجراء محظور: حسابك لا يملك صلاحية رصد درجات امتحانات تحديد المستوى.')
+                return redirect('training:placement_results_entry', exam_id=exam_id)
+
+        if order and order.status == PlacementExamStatus.APPROVED:
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                return JsonResponse({'success': False, 'error': 'إجراء محظور: نتائج هذا الامتحان معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد الدرجات.'}, status=403)
+            messages.error(request, 'إجراء محظور: نتائج هذا الامتحان معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد الدرجات.')
+            return redirect('training:placement_results_entry', exam_id=exam_id)
+
         grades_list = post_data.get('grades', [])
         if isinstance(grades_list, str):
             try:
@@ -574,6 +613,14 @@ def placement_results_entry_view(request, exam_id):
         return redirect('training:placement_results_entry', exam_id=exam_id)
 
     # معالجة طلب GET
+    if not (
+        has_permission(request.user, 'placement_exams', 'view') or
+        has_permission(request.user, 'placement_exams', 'grade') or
+        has_permission(request.user, 'placement_exams', 'approve')
+    ):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض أو رصد درجات امتحانات تحديد المستوى.')
+        return redirect('training:home')
+
     selected_exam = None
     if order:
         selected_exam = _order_to_dict(order)
@@ -631,7 +678,7 @@ def placement_results_entry_view(request, exam_id):
         action = t.get('action', 'exam')
         is_graded = bool(c_total is not None)
 
-        if c_total is None and prev_res['status'] == 'valid':
+        if (c_total is None or t.get('is_transferred')) and prev_res['status'] == 'valid':
             # نقل النتيجة السابقة تلقائياً لصفحة الرصد مع إمكانية تعديلها بعد تأكيد الانعقاد
             prev_theory = prev_res['theory']
             prev_practical = prev_res['practical']
@@ -696,7 +743,9 @@ def placement_results_entry_view(request, exam_id):
 
     is_confirmed = bool(order.is_confirmed) if order else bool(selected_exam.get('is_confirmed'))
     is_approved = (order.status == PlacementExamStatus.APPROVED) if order else (selected_exam.get('status') == 'approved')
-    can_edit_scores = is_confirmed and not is_approved
+    can_save_scores = is_confirmed and not is_approved and has_permission(request.user, 'placement_exams', 'grade')
+    can_approve_scores = is_confirmed and not is_approved and has_permission(request.user, 'placement_exams', 'approve')
+    can_edit_scores = can_save_scores or can_approve_scores
 
     context = {
         'exam': selected_exam,
@@ -704,6 +753,8 @@ def placement_results_entry_view(request, exam_id):
         'is_confirmed': is_confirmed,
         'is_approved': is_approved,
         'can_edit_scores': can_edit_scores,
+        'can_save_scores': can_save_scores,
+        'can_approve_scores': can_approve_scores,
         'officers': officers,
         'ncos': ncos,
         'all_trainees': all_trainees,
@@ -717,6 +768,10 @@ def placement_results_entry_view(request, exam_id):
 @login_required
 def placement_results_sheet_view(request, exam_id):
     """كشف النتيجة الرسمي لامتحان تحديد المستوى وفق النموذج الأصلي المعتمد بحجم A4 والتجزئة التلقائية"""
+    if not has_permission(request.user, 'placement_exams', 'sheet'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استخراج وطباعة كشف نتيجة امتحانات تحديد المستوى.')
+        return redirect('training:home')
+
     selected_exam = None
     order = None
     if str(exam_id).isdigit():
@@ -902,6 +957,13 @@ def placement_exam_save_api(request):
         data = request.POST
 
     order_id = data.get('id') or data.get('db_id')
+    is_editing = bool(order_id and str(order_id).isdigit() and PlacementExamOrder.objects.filter(id=int(order_id)).exists())
+    if is_editing:
+        if not has_permission(request.user, 'placement_exams', 'edit'):
+            return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية تعديل طلبات امتحانات تحديد المستوى.'}, status=403)
+    else:
+        if not has_permission(request.user, 'placement_exams', 'add'):
+            return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية إنشاء طلبات امتحانات تحديد المستوى.'}, status=403)
     signal_number = (data.get('signal_number') or '').strip()
     source_entity = (data.get('source_entity') or '').strip()
     host_entity = (data.get('host_entity') or source_entity).strip()
@@ -1062,6 +1124,8 @@ def placement_exam_save_api(request):
 @require_http_methods(['POST', 'DELETE'])
 def placement_exam_delete_api(request, exam_id):
     """حذف طلب امتحان تحديد مستوى من قاعدة البيانات"""
+    if not has_permission(request.user, 'placement_exams', 'delete'):
+        return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية حذف طلبات امتحانات تحديد المستوى.'}, status=403)
     order = get_object_or_404(PlacementExamOrder, pk=exam_id)
     if order.status == PlacementExamStatus.APPROVED:
         return JsonResponse({'success': False, 'error': 'لا يمكن حذف طلب امتحان معتمد نهائياً.'}, status=400)
@@ -1074,6 +1138,8 @@ def placement_exam_delete_api(request, exam_id):
 @require_POST
 def placement_exam_confirm_api(request, exam_id):
     """تأكيد انعقاد امتحان تحديد المستوى في قاعدة البيانات وإتاحة رصد الدرجات"""
+    if not has_permission(request.user, 'placement_exams', 'confirm'):
+        return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية تأكيد انعقاد امتحانات تحديد المستوى.'}, status=403)
     order = get_object_or_404(PlacementExamOrder, pk=exam_id)
     order.is_confirmed = True
     order.status = PlacementExamStatus.CONFIRMED
@@ -1091,6 +1157,12 @@ def placement_exam_confirm_api(request, exam_id):
 @require_POST
 def placement_trainee_quick_add_api(request):
     """إضافة دارس جديد في النظام وربطه بقاعدة البيانات الفعلية للدارسين"""
+    if not (
+        has_permission(request.user, 'trainees', 'add') or
+        has_permission(request.user, 'placement_exams', 'add') or
+        has_permission(request.user, 'placement_exams', 'edit')
+    ):
+        return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية تسجيل دارس جديد.'}, status=403)
     try:
         data = json.loads(request.body.decode('utf-8'))
     except Exception:
@@ -1189,6 +1261,11 @@ def placement_trainee_quick_add_api(request):
 @login_required
 def placement_lookup_previous_api(request):
     """البحث في النتائج السابقة لدارس معين"""
+    if not (
+        has_permission(request.user, 'placement_exams', 'view') or
+        has_permission(request.user, 'placement_exams', 'grade')
+    ):
+        return JsonResponse({'success': False, 'error': 'غير مصرح لك بالاطلاع على النتائج السابقة.'}, status=403)
     mil = request.GET.get('military_number', '').strip() or request.POST.get('military_number', '').strip()
     order_id = request.GET.get('order_id', '').strip() or request.POST.get('order_id', '').strip()
     receipt_date = request.GET.get('receipt_date', '').strip()

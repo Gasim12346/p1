@@ -1058,7 +1058,7 @@
                                         </li>
                                         <li><hr class="dropdown-divider my-1"></li>
                                     {% endif %}
-                                    {% if user.is_superuser or user.profile.role == 'admin' %}
+                                    {% if user.is_superuser or is_admin %}
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center gap-2 fw-bold text-primary py-2" href="{% url 'training:admin_dashboard' %}">
                                                 <i class="bi bi-shield-lock-fill text-warning"></i>
@@ -1068,7 +1068,7 @@
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{% url 'training:placement_exams_list' %}">
                                                 <i class="bi bi-clipboard2-check-fill text-warning"></i>
-                                                الامتحانات الخاصة (تحديد المستوى)
+                                                امتحانات تحديد المستوى
                                             </a>
                                         </li>
                                         <li><hr class="dropdown-divider my-1"></li>
@@ -1076,7 +1076,7 @@
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{% url 'training:placement_exams_list' %}">
                                                 <i class="bi bi-clipboard2-check-fill text-warning"></i>
-                                                الامتحانات الخاصة (تحديد المستوى)
+                                                امتحانات تحديد المستوى
                                             </a>
                                         </li>
                                         <li><hr class="dropdown-divider my-1"></li>
@@ -1154,13 +1154,15 @@
                         </a>
                     {% endif %}
 
-                    {% if is_registrar or is_admin %}
+                    {% if user_perms.trainees.view %}
                         <!-- 2. الدارسين -->
                         <a href="{% url 'training:trainees_list' %}" class="sidebar-nav-link {% if 'trainee' in request.resolver_match.url_name %}active{% endif %}" title="سجل الدارسين وبياناتهم">
                             <i class="bi bi-people-fill"></i>
                             <span>الدارسين</span>
                         </a>
+                    {% endif %}
 
+                    {% if user_perms.courses.view and not is_instructor %}
                         <!-- 3. الدورات ومفردات المواد -->
                         <a href="{% url 'training:courses_catalog' %}" class="sidebar-nav-link {% if 'course' in request.resolver_match.url_name and 'session' not in request.resolver_match.url_name or 'subject' in request.resolver_match.url_name %}active{% endif %}" title="الدورات ومفردات المواد">
                             <i class="bi bi-journal-bookmark-fill"></i>
@@ -1168,17 +1170,19 @@
                         </a>
                     {% endif %}
 
-                    {% if is_registrar or is_supervisor or is_admin %}
+                    {% if user_perms.sessions.view %}
                         <!-- 4. الدورة التي تدرس -->
                         <a href="{% url 'training:course_sessions' %}" class="sidebar-nav-link {% if 'session' in request.resolver_match.url_name and 'result' not in request.resolver_match.url_name and 'sheet' not in request.resolver_match.url_name %}active{% endif %}" title="الدورة التي تدرس (الانعقاد والدارسون)">
                             <i class="bi bi-diagram-3-fill"></i>
                             <span>الدورة التي تدرس</span>
                         </a>
+                    {% endif %}
 
-                        <!-- امتحانات خاصة -->
-                        <a href="{% url 'training:placement_exams_list' %}" class="sidebar-nav-link {% if 'placement_exam' in request.resolver_match.url_name or 'special' in request.resolver_match.url_name %}active{% endif %}" title="امتحانات خاصة (امتحانات تحديد المستوى)">
+                    {% if user_perms.placement_exams.view and not is_instructor %}
+                        <!-- امتحانات تحديد المستوى -->
+                        <a href="{% url 'training:placement_exams_list' %}" class="sidebar-nav-link {% if 'placement_exam' in request.resolver_match.url_name or 'special' in request.resolver_match.url_name %}active{% endif %}" title="امتحانات تحديد المستوى">
                             <i class="bi bi-clipboard2-check-fill"></i>
-                            <span>امتحانات خاصة</span>
+                            <span>امتحانات تحديد المستوى</span>
                         </a>
                     {% endif %}
 
@@ -1188,7 +1192,7 @@
                         <span>النتيجة والشهادات</span>
                     </a>
 
-                    {% if is_registrar or is_supervisor or is_admin %}
+                    {% if user_perms.reports.view %}
                         <!-- 6. التقارير الشاملة واستخراج إكسل -->
                         <a href="{% url 'training:reports_hub' %}" class="sidebar-nav-link {% if 'report' in request.resolver_match.url_name %}active{% endif %}" title="التقارير الشاملة واستخراج إكسل">
                             <i class="bi bi-file-earmark-spreadsheet-fill"></i>
@@ -1240,7 +1244,7 @@
                                 {% elif 'session' in request.resolver_match.url_name and 'result' not in request.resolver_match.url_name and 'sheet' not in request.resolver_match.url_name %}
                                     <i class="bi bi-diagram-3-fill text-primary me-1"></i> الدورة التي تدرس
                                 {% elif 'placement' in request.resolver_match.url_name or 'special' in request.resolver_match.url_name %}
-                                    <i class="bi bi-clipboard2-check-fill text-primary me-1"></i> امتحانات خاصة (تحديد المستوى)
+                                    <i class="bi bi-clipboard2-check-fill text-primary me-1"></i> امتحانات تحديد المستوى
                                 {% elif 'course' in request.resolver_match.url_name or 'subject' in request.resolver_match.url_name %}
                                     <i class="bi bi-journal-bookmark-fill text-primary me-1"></i> الدورات ومفردات المواد
                                 {% elif 'result' in request.resolver_match.url_name or 'grade' in request.resolver_match.url_name or 'sheet' in request.resolver_match.url_name %}
@@ -1294,7 +1298,7 @@
                                         </li>
                                         <li><hr class="dropdown-divider my-1"></li>
                                     {% endif %}
-                                    {% if user.is_superuser or user.profile.role == 'admin' %}
+                                    {% if user.is_superuser or is_admin %}
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center gap-2 fw-bold text-primary py-2" href="{% url 'training:admin_dashboard' %}">
                                                 <i class="bi bi-shield-lock-fill text-warning"></i>
@@ -1304,7 +1308,7 @@
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{% url 'training:placement_exams_list' %}">
                                                 <i class="bi bi-clipboard2-check-fill text-warning"></i>
-                                                الامتحانات الخاصة (تحديد المستوى)
+                                                امتحانات تحديد المستوى
                                             </a>
                                         </li>
                                         <li><hr class="dropdown-divider my-1"></li>
@@ -1312,7 +1316,7 @@
                                         <li>
                                             <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{% url 'training:placement_exams_list' %}">
                                                 <i class="bi bi-clipboard2-check-fill text-warning"></i>
-                                                الامتحانات الخاصة (تحديد المستوى)
+                                                امتحانات تحديد المستوى
                                             </a>
                                         </li>
                                         <li><hr class="dropdown-divider my-1"></li>
@@ -1352,7 +1356,7 @@
 
                         <!-- Messages / Alerts (Rendered once) -->
                         {% if messages %}
-                            <div class="mb-4">
+                            <div class="mb-4 messages-container">
                                 {% for message in messages %}
                                     <div class="alert {% if 'error' in message.tags or 'danger' in message.tags %}alert-danger{% elif 'success' in message.tags %}alert-success{% elif 'warning' in message.tags %}alert-warning{% else %}alert-info{% endif %} alert-dismissible fade show rounded-3 shadow-sm d-flex align-items-center gap-2 py-3 px-3 mb-2" role="alert">
                                         <i class="bi {% if 'error' in message.tags or 'danger' in message.tags %}bi-exclamation-triangle-fill text-danger{% elif 'success' in message.tags %}bi-check-circle-fill text-success{% elif 'warning' in message.tags %}bi-exclamation-circle-fill text-warning{% else %}bi-info-circle-fill text-primary{% endif %} fs-5 flex-shrink-0"></i>
@@ -1484,6 +1488,49 @@
         if (typeof Chart === 'undefined') {
             document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"><\/script>');
         }
+    </script>
+    
+    <!-- Auto-dismiss alerts after 5 seconds -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const alerts = document.querySelectorAll('.alert.alert-dismissible');
+            alerts.forEach(function(alert) {
+                let dismissTimer;
+                const startDismissTimer = function() {
+                    dismissTimer = setTimeout(function() {
+                        if (!document.body.contains(alert)) return;
+                        alert.style.transition = 'opacity 0.5s ease, transform 0.5s ease, max-height 0.5s ease, margin 0.5s ease, padding 0.5s ease';
+                        alert.style.overflow = 'hidden';
+                        alert.style.opacity = '0';
+                        alert.style.transform = 'translateY(-10px)';
+                        setTimeout(function() {
+                            const parent = alert.parentElement;
+                            alert.remove();
+                            if (parent && parent.querySelectorAll('.alert').length === 0 && (parent.classList.contains('messages-container') || parent.classList.contains('mb-4'))) {
+                                parent.remove();
+                            }
+                        }, 500);
+                    }, 5000);
+                };
+
+                startDismissTimer();
+
+                alert.addEventListener('mouseenter', function() {
+                    clearTimeout(dismissTimer);
+                });
+
+                alert.addEventListener('mouseleave', function() {
+                    startDismissTimer();
+                });
+
+                alert.addEventListener('closed.bs.alert', function() {
+                    const parent = alert.parentElement;
+                    if (parent && parent.querySelectorAll('.alert').length === 0 && (parent.classList.contains('messages-container') || parent.classList.contains('mb-4'))) {
+                        parent.remove();
+                    }
+                });
+            });
+        });
     </script>
     {% block extra_js %}{% endblock %}
 </body>

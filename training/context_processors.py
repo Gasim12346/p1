@@ -1,4 +1,12 @@
 from .models import SystemSettings, UserRole, Institute
+from apps.core.permissions import (
+    get_user_permissions_matrix,
+    is_admin_user,
+    is_registrar_user,
+    is_supervisor_user,
+    is_instructor_user,
+)
+
 
 def system_settings_processor(request):
     """توفير إعدادات وهوية وألوان النظام وحالة صلاحيات المستخدمين وسياق المعهد لجميع القوالب تلقائياً"""
@@ -17,8 +25,9 @@ def system_settings_processor(request):
     is_instructor = False
     user_role = None
     current_instructor = None
+    user_perms = get_user_permissions_matrix(getattr(request, 'user', None))
 
-    # أذونات مربعات الاختيار (Windows Permissions Checkboxes)
+    # أذونات مربعات الاختيار المستنتجة من المصفوفة الديناميكية الفعلية
     can_manage_users = False
     can_view = False
     can_add = False
@@ -28,43 +37,56 @@ def system_settings_processor(request):
     can_approve_results = False
 
     if hasattr(request, 'user') and request.user.is_authenticated:
-        if request.user.is_superuser or request.user.is_staff:
-            is_admin = True
-            is_registrar = True
-            is_supervisor = True
-            can_manage_users = True
-            can_view = True
-            can_add = True
-            can_edit = True
-            can_delete = True
-            can_grade = True
-            can_approve_results = True
+        user = request.user
+        is_admin = is_admin_user(user)
+        is_registrar = is_registrar_user(user)
+        is_supervisor = is_supervisor_user(user)
+        is_instructor = is_instructor_user(user)
 
-        if hasattr(request.user, 'profile'):
-            profile = request.user.profile
-            user_role = profile.role
+        trainees_p = user_perms.get('trainees', {})
+        courses_p = user_perms.get('courses', {})
+        sessions_p = user_perms.get('sessions', {})
+        grades_p = user_perms.get('grades', {})
+        reports_p = user_perms.get('reports', {})
+        certs_p = user_perms.get('certificates', {})
+        mov_p = user_perms.get('movement_orders', {})
+        disc_p = user_perms.get('discipline', {})
+        place_p = user_perms.get('placement_exams', {})
+        inst_p = user_perms.get('instructors', {})
+        users_p = user_perms.get('users', {})
+        settings_p = user_perms.get('settings', {})
 
-            # أخذ الأذونات المباشرة من البروفايل
-            can_manage_users = can_manage_users or profile.can_manage_users or profile.is_admin
-            can_view = can_view or profile.can_view
-            can_add = can_add or profile.can_add or profile.is_admin
-            can_edit = can_edit or profile.can_edit or profile.is_admin
-            can_delete = can_delete or profile.can_delete or profile.is_admin
-            can_grade = can_grade or profile.can_grade or profile.is_admin
-            can_approve_results = can_approve_results or profile.can_approve_results or profile.is_admin
+        can_manage_users = bool(
+            is_admin and (
+                user.is_superuser or
+                users_p.get('permissions') or
+                settings_p.get('edit') or
+                (hasattr(user, 'profile') and user.profile.can_manage_users)
+            )
+        )
+        can_view = bool(
+            trainees_p.get('view') or courses_p.get('view') or sessions_p.get('view') or
+            grades_p.get('view') or reports_p.get('view') or certs_p.get('view') or
+            mov_p.get('view') or disc_p.get('view') or place_p.get('view') or inst_p.get('view')
+        )
+        can_add = bool(
+            trainees_p.get('add') or courses_p.get('add') or sessions_p.get('add') or
+            sessions_p.get('enroll') or place_p.get('add') or inst_p.get('add')
+        )
+        can_edit = bool(
+            trainees_p.get('edit') or courses_p.get('edit') or sessions_p.get('edit') or
+            place_p.get('edit') or place_p.get('confirm') or inst_p.get('edit')
+        )
+        can_delete = bool(
+            trainees_p.get('delete') or courses_p.get('delete') or sessions_p.get('delete') or
+            disc_p.get('delete') or place_p.get('delete') or inst_p.get('delete')
+        )
+        can_grade = bool(grades_p.get('entry') or place_p.get('grade'))
+        can_approve_results = bool(grades_p.get('approve') or place_p.get('approve'))
 
-            if profile.role in [UserRole.SUPER_ADMIN, UserRole.ADMIN] or can_manage_users:
-                is_admin = True
-                is_registrar = True
-                is_supervisor = True
-            elif profile.role == UserRole.REGISTRAR or (can_add and can_edit):
-                is_registrar = True
-            elif profile.role == UserRole.SUPERVISOR or can_approve_results:
-                is_supervisor = True
-            elif profile.role == UserRole.INSTRUCTOR:
-                is_instructor = True
-
-            current_instructor = profile.get_instructor()
+        if hasattr(user, 'profile'):
+            user_role = user.profile.role
+            current_instructor = user.profile.get_instructor()
 
     all_institutes = None
     if is_super_admin:
@@ -85,6 +107,7 @@ def system_settings_processor(request):
         'is_instructor': is_instructor,
         'user_role': user_role,
         'current_instructor': current_instructor,
+        'user_perms': user_perms,
         'can_manage_users': can_manage_users,
         'can_view': can_view,
         'can_add': can_add,

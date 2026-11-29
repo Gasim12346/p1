@@ -77,6 +77,17 @@
                         </select>
                     </div>
 
+                    <!-- تنبيه المتطلب الأساسي (الدورة المرتبطة) في الخطوة 1 -->
+                    <div class="col-12 d-none" id="coursePrerequisiteAlert">
+                        <div class="alert alert-info border-info border-opacity-50 d-flex align-items-center gap-2 mb-0 py-2 px-3 rounded-3">
+                            <i class="bi bi-link-45deg fs-4 text-primary"></i>
+                            <div>
+                                <strong>قيد الدورة المرتبطة:</strong>
+                                <span id="coursePrerequisiteAlertText"></span>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- اختيار تصنيف فئة الدورة (ضباط / ضباط صف / مشتركة) -->
                     <div class="col-md-3">
                         <label class="form-label fw-bold text-dark">
@@ -208,10 +219,22 @@
                         مشرف الدورة: <strong id="summarySupervisor" class="text-primary">-</strong>
                     </div>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="backToStep1()">
-                    <i class="bi bi-pencil me-1"></i> تعديل بيانات الدورة والمعلمين
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="backToStep1()">
+                        <i class="bi bi-pencil me-1"></i> تعديل بيانات الدورة والمعلمين
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success fw-bold rounded-pill px-3 shadow-sm d-inline-flex align-items-center gap-1" onclick="openAddTraineeModal()">
+                        <i class="bi bi-person-plus-fill"></i>
+                        <span>+ إضافة دارس جديد</span>
+                    </button>
+                </div>
             </div>
+        </div>
+
+        <!-- تنبيه المتطلب الأساسي في الخطوة 2 -->
+        <div class="alert alert-warning border-warning d-none align-items-center gap-2 mb-4 rounded-4 shadow-sm" id="step2PrerequisiteAlert">
+            <i class="bi bi-shield-lock-fill fs-4 text-warning"></i>
+            <div id="step2PrerequisiteAlertText" class="fw-bold text-dark"></div>
         </div>
 
         <!-- 2. ربط الطلبة وتعديل رتبهم ووحداتهم -->
@@ -225,8 +248,8 @@
                 </h5>
             </div>
 
-            <!-- زر التحديد السريع -->
-            <div class="d-flex align-items-center gap-2">
+            <!-- زر التحديد السريع وزر إضافة دارس جديد -->
+            <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="badge bg-primary px-3 py-2 fs-6 rounded-pill" id="selectedCountBadge">
                     تم تحديد: 0 دارس
                 </span>
@@ -237,6 +260,11 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3"
                     onclick="toggleSelectAll(false)">
                     إلغاء التحديد
+                </button>
+                <button type="button" class="btn btn-sm btn-success fw-bold rounded-pill px-3 shadow-sm d-inline-flex align-items-center gap-1"
+                    onclick="openAddTraineeModal()">
+                    <i class="bi bi-person-plus-fill"></i>
+                    <span>+ إضافة دارس جديد</span>
                 </button>
             </div>
         </div>
@@ -374,6 +402,9 @@
                             <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 py-1 px-2 mt-1 passed-course-badge" id="passed_badge_{{ t.military_number }}" style="display: none; font-size: 0.72rem;">
                                 <i class="bi bi-shield-x me-1"></i>أكمل ونجح مسبقاً
                             </span>
+                            <span class="badge bg-warning bg-opacity-25 text-dark border border-warning py-1 px-2 mt-1 prereq-course-badge" id="prereq_badge_{{ t.military_number }}" style="display: none; font-size: 0.72rem;">
+                                <i class="bi bi-lock-fill me-1"></i>متطلب غير مستوفى
+                            </span>
                         </td>
                         <td>
                             <span class="badge bg-dark bg-opacity-10 text-dark font-monospace px-2 py-1 border">
@@ -384,6 +415,8 @@
                             <strong class="text-dark d-block">{{ t.name }}</strong>
                             <small class="text-danger fw-bold passed-course-warning" id="passed_warning_{{ t.military_number }}" style="display: none;">
                                 اجتاز هذه الدورة بنجاح مسبقاً (محظور إعادة التسجيل)
+                            </small>
+                            <small class="text-danger fw-bold prereq-course-warning" id="prereq_warning_{{ t.military_number }}" style="display: none;">
                             </small>
                         </td>
                         <td>
@@ -617,6 +650,233 @@
         </div>
     </div>
 </div>
+
+<!-- ========================================================
+     نافذة منبثقة: إضافة دارس جديد في النظام وإدراجه فوراً بالدورة
+     ======================================================== -->
+<div class="modal fade" id="addNewTraineeModal" tabindex="-1" aria-labelledby="addNewTraineeModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-success text-white py-3 px-4 rounded-top-4">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="bg-white bg-opacity-20 p-2 rounded-3">
+                        <i class="bi bi-person-plus-fill fs-5 text-white"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="addNewTraineeModalLabel">إدخال وحفظ بيانات دارس جديد</h5>
+                        <small class="opacity-90">تسجيل الدارس في قاعدة البيانات العامة وإدراجه فوراً في جدول اختيار طلبة هذه الدورة</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+
+            <form id="addNewTraineeForm" onsubmit="event.preventDefault(); submitQuickAddTrainee();">
+                <div class="modal-body p-4" style="max-height: 75vh; overflow-y: auto;">
+                    <!-- تنبيه توضيحي -->
+                    <div class="alert alert-success bg-success bg-opacity-10 border border-success border-opacity-25 rounded-3 d-flex align-items-center gap-2 mb-4 py-2 text-dark">
+                        <i class="bi bi-shield-check fs-5 text-success"></i>
+                        <div class="small">
+                            <strong>تسجيل فوري وربط مباشر:</strong> سيتم حفظ بيانات هذا الدارس الجديد مباشرة في قاعدة بيانات النظام، وإضافته وتحديده تلقائياً في جدول هذه الدورة الحالية مع الاحتفاظ بكافة بيانات الخطوة الأولى.
+                        </div>
+                    </div>
+
+                    <div id="addTraineeModalAlert" class="alert alert-danger py-2 px-3 small rounded-3 mb-3 d-none"></div>
+
+                    <!-- القسم 1: البيانات الأساسية للدارس -->
+                    <div class="mb-4">
+                        <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+                            <span class="badge bg-primary rounded-circle p-2"><i class="bi bi-person-vcard fs-6"></i></span>
+                            <h6 class="fw-bold text-dark mb-0">1. البيانات الأساسية للدارس</h6>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeMilNumber">النمرة (أرقام فقط) <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control form-control-lg font-monospace" id="modalTraineeMilNumber" placeholder="أدخل النمرة (مثال: 10425)" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeCategory">التصنيف <span class="text-danger">*</span></label>
+                                <select id="modalTraineeCategory" class="form-select form-select-lg" onchange="handleModalCategoryChange()" required>
+                                    <option value="officer" selected>ضباط</option>
+                                    <option value="nco">ضباط صف</option>
+                                    <option value="civilian">مدنيين</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeRank">الرتبة / الدرجة <span class="text-danger">*</span></label>
+                                <select id="modalTraineeRank" class="form-select form-select-lg" onchange="handleModalRankChange()" required>
+                                    <!-- تُملأ ديناميكياً -->
+                                </select>
+                                <input type="text" id="modalTraineeCustomRank" class="form-control form-control-lg mt-1" style="display: none;" placeholder="اكتب الرتبة يدوياً" oninput="handleModalRankChange()">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeBatch">الدفعة (رقمي)</label>
+                                <input type="number" class="form-control form-control-lg font-monospace" id="modalTraineeBatch" placeholder="مثال: 45" min="1" step="1">
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeName">الاسم الكامل <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control form-control-lg" id="modalTraineeName" placeholder="أدخل الاسم الكامل للدارس..." required>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeProfession">المهنة / التخصص</label>
+                                <select id="modalTraineeProfession" class="form-select form-select-lg" onchange="handleModalProfessionChange()">
+                                    <option value="">-- بدون مهنة --</option>
+                                    <option value="تقني">تقني</option>
+                                    <option value="مهندس">مهندس</option>
+                                    <option value="دكتور">دكتور</option>
+                                    <option value="طبيب">طبيب</option>
+                                    <option value="صيدلي">صيدلي</option>
+                                    <option value="حقوقي">حقوقي</option>
+                                    <option value="طيار">طيار</option>
+                                    <option value="بحري">بحري</option>
+                                    <option value="إداري">إداري</option>
+                                    <option value="فني">فني</option>
+                                    <option value="محاسب">محاسب</option>
+                                    <option value="__custom__">✍️ مهنة أخرى (يدوية)</option>
+                                </select>
+                                <input type="text" id="modalTraineeCustomProfession" class="form-control form-control-lg mt-1" style="display: none;" placeholder="اكتب المهنة يدوياً">
+                            </div>
+
+                            <div class="col-md-3" id="modalTraineeStaffCol" style="display: none;">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeStaffStatus">أركان حرب (ركن)</label>
+                                <select id="modalTraineeStaffStatus" class="form-select form-select-lg border-warning fw-bold text-dark">
+                                    <option value="">-- بدون ركن --</option>
+                                    <option value="ركن">ركن (أركان حرب)</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeForce">السلاح / القوة</label>
+                                <select class="form-select form-select-lg" id="modalTraineeForce" onchange="handleModalForceChange()">
+                                    <option value="القوات البرية" selected>القوات البرية</option>
+                                    <option value="القوات البحرية">القوات البحرية</option>
+                                    <option value="القوات الجوية">القوات الجوية</option>
+                                    <option value="قوات الدفاع الجوي">قوات الدفاع الجوي</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeUnit">الوحدة / التشكيل</label>
+                                <select class="form-select form-select-lg" id="modalTraineeUnit" onchange="handleModalUnitChange()">
+                                    <!-- تُملأ ديناميكياً -->
+                                </select>
+                                <input type="text" id="modalTraineeCustomUnit" class="form-control form-control-lg mt-1" style="display: none;" placeholder="اكتب اسم الوحدة يدوياً">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeMovementDate">تاريخ أمر التحرك (اختياري)</label>
+                                <input type="date" class="form-control form-control-lg" id="modalTraineeMovementDate">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- القسم 2: بيانات السكن ورقم الهاتف -->
+                    <div class="mb-4">
+                        <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+                            <span class="badge bg-success rounded-circle p-2"><i class="bi bi-geo-alt-fill fs-6"></i></span>
+                            <h6 class="fw-bold text-dark mb-0">2. بيانات السكن ورقم الهاتف</h6>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark" for="modalTraineePhone">رقم الهاتف</label>
+                                <input type="tel" class="form-control form-control-lg font-monospace" id="modalTraineePhone" placeholder="مثال: 0912345678 (10 أرقام)" maxlength="10" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 10)">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeState">الولاية</label>
+                                <select id="modalTraineeState" class="form-select form-select-lg" onchange="handleModalStateChange()">
+                                    <option value="">-- اختر الولاية من القائمة --</option>
+                                    <option value="الخرطوم">ولاية الخرطوم</option>
+                                    <option value="الجزيرة">ولاية الجزيرة</option>
+                                    <option value="البحر الأحمر">ولاية البحر الأحمر</option>
+                                    <option value="كسلا">ولاية كسلا</option>
+                                    <option value="القضارف">ولاية القضارف</option>
+                                    <option value="سنار">ولاية سنار</option>
+                                    <option value="النيل الأبيض">ولاية النيل الأبيض</option>
+                                    <option value="النيل الأزرق">ولاية النيل الأزرق</option>
+                                    <option value="نهر النيل">ولاية نهر النيل</option>
+                                    <option value="الشمالية">الولاية الشمالية</option>
+                                    <option value="شمال كردفان">ولاية شمال كردفان</option>
+                                    <option value="جنوب كردفان">ولاية جنوب كردفان</option>
+                                    <option value="غرب كردفان">ولاية غرب كردفان</option>
+                                    <option value="شمال دارفور">ولاية شمال دارفور</option>
+                                    <option value="جنوب دارفور">ولاية جنوب دارفور</option>
+                                    <option value="غرب دارفور">ولاية غرب دارفور</option>
+                                    <option value="وسط دارفور">ولاية وسط دارفور</option>
+                                    <option value="شرق دارفور">ولاية شرق دارفور</option>
+                                    <option value="__custom__">✍️ ولاية أخرى (كتابة يدوية)</option>
+                                </select>
+                                <input type="text" id="modalTraineeCustomState" class="form-control form-control-lg mt-1" style="display: none;" placeholder="اكتب اسم الولاية يدوياً">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeCity">المدينة</label>
+                                <input type="text" class="form-control form-control-lg" id="modalTraineeCity" placeholder="اسم المدينة (مثال: أم درمان)">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeNeighborhood">الحي</label>
+                                <input type="text" class="form-control form-control-lg" id="modalTraineeNeighborhood" placeholder="اسم الحي (مثال: الثورة)">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeBlock">المربع / الحارة</label>
+                                <input type="text" class="form-control form-control-lg" id="modalTraineeBlock" placeholder="المربع أو الحارة (مثال: الحارة 15)">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-bold text-dark" for="modalTraineeHouse">رقم المنزل</label>
+                                <input type="text" class="form-control form-control-lg" id="modalTraineeHouse" placeholder="رقم المنزل (مثال: 42)">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- القسم 3: أقرب الأقربين (4 أقارب للطوارئ - اختياري) -->
+                    <div class="mb-2">
+                        <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-secondary rounded-circle p-2"><i class="bi bi-people-fill fs-6"></i></span>
+                                <h6 class="fw-bold text-dark mb-0">3. أقرب الأقربين (للتواصل في حالات الطوارئ - اختياري)</h6>
+                            </div>
+                            <button class="btn btn-sm btn-outline-secondary rounded-pill px-3" type="button" data-bs-toggle="collapse" data-bs-target="#modalRelativesCollapse" aria-expanded="false">
+                                <i class="bi bi-chevron-down me-1"></i> إظهار / إخفاء الأقارب
+                            </button>
+                        </div>
+                        <div class="collapse" id="modalRelativesCollapse">
+                            <div class="row g-3">
+                                {% for i in "1234" %}
+                                <div class="col-md-6">
+                                    <div class="card border rounded-3 p-3 bg-light">
+                                        <h6 class="fw-bold text-dark small mb-2"><i class="bi bi-person me-1 text-primary"></i> القريب رقم {{ forloop.counter }}</h6>
+                                        <div class="row g-2">
+                                            <div class="col-6">
+                                                <input type="text" class="form-control form-control-sm" id="modalRelativeName_{{ forloop.counter }}" placeholder="الاسم الكامل">
+                                            </div>
+                                            <div class="col-6">
+                                                <input type="text" class="form-control form-control-sm" id="modalRelativeKin_{{ forloop.counter }}" placeholder="صلة القرابة (مثال: أخ، والد)">
+                                            </div>
+                                            <div class="col-6">
+                                                <input type="tel" class="form-control form-control-sm font-monospace" id="modalRelativePhone_{{ forloop.counter }}" placeholder="رقم الهاتف">
+                                            </div>
+                                            <div class="col-6">
+                                                <input type="text" class="form-control form-control-sm" id="modalRelativeAddr_{{ forloop.counter }}" placeholder="العنوان / السكن">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light py-3 px-4 rounded-bottom-4 d-flex justify-content-between align-items-center">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="button" class="btn btn-success rounded-pill px-5 py-2 fw-bold shadow-sm d-inline-flex align-items-center gap-2" id="btnSubmitAddTrainee" onclick="submitQuickAddTrainee()">
+                        <i class="bi bi-check-circle-fill fs-5"></i>
+                        <span>حفظ وإضافة الدارس للجدول</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
@@ -624,6 +884,7 @@
     // بيانات المواد الدراسية وقائمة المعلمين وسجل النجاح المسبق وخريطة أرقام الدورات التلقائية
     const COURSES_SUBJECTS = JSON.parse('{{ courses_subjects_json|default:"{}"|escapejs }}');
     const TRAINEES_PASSED = JSON.parse('{{ trainees_passed_json|default:"{}"|escapejs }}');
+    const COURSES_PREREQUISITES = JSON.parse('{{ courses_prerequisites_json|default:"{}"|escapejs }}');
     const COURSES_NEXT_NUMBERS = JSON.parse('{{ courses_next_numbers_json|default:"{}"|escapejs }}');
     const INSTRUCTORS_LIST = [
         {% for inst in instructors %}
@@ -1193,10 +1454,34 @@
         }
     }
 
-    // التحقق من قيد النجاح المسبق في الدورة وتعطيل خيار التسجيل للدارسين الناجحين فيها
+    // التحقق من قيد النجاح المسبق في الدورة وقيد المتطلب الأساسي وتعطيل خيار التسجيل للدارسين غير المؤهلين
     function updatePassedTraineesRestrictions() {
         const courseSelect = document.getElementById('courseSelector');
         const selectedCourseId = courseSelect ? String(courseSelect.value || '') : '';
+        const prereq = selectedCourseId ? COURSES_PREREQUISITES[selectedCourseId] : null;
+
+        const prereqAlert1 = document.getElementById('coursePrerequisiteAlert');
+        const prereqAlertText1 = document.getElementById('coursePrerequisiteAlertText');
+        const prereqAlert2 = document.getElementById('step2PrerequisiteAlert');
+        const prereqAlertText2 = document.getElementById('step2PrerequisiteAlertText');
+
+        if (prereq) {
+            if (prereqAlert1 && prereqAlertText1) {
+                prereqAlertText1.textContent = `هذه الدورة مرتبطة بدورة "${prereq.name}" — لا يُسمح بدخول أي دارس إلا إذا درسها ونجح فيها مسبقاً.`;
+                prereqAlert1.classList.remove('d-none');
+            }
+            if (prereqAlert2 && prereqAlertText2) {
+                prereqAlertText2.textContent = `تنبيه: هذه الدورة مرتبطة بالمتطلب الأساسي "${prereq.name}"، ولن يُسمح بتسجيل أي دارس لم يدرسها وينجح فيها.`;
+                prereqAlert2.classList.remove('d-none');
+                prereqAlert2.classList.add('d-flex');
+            }
+        } else {
+            if (prereqAlert1) prereqAlert1.classList.add('d-none');
+            if (prereqAlert2) {
+                prereqAlert2.classList.add('d-none');
+                prereqAlert2.classList.remove('d-flex');
+            }
+        }
 
         const rows = document.querySelectorAll('.trainee-row');
         rows.forEach(row => {
@@ -1204,8 +1489,11 @@
             const cb = document.getElementById('trainee_cb_' + milNumber);
             const badge = document.getElementById('passed_badge_' + milNumber);
             const warning = document.getElementById('passed_warning_' + milNumber);
+            const prereqBadge = document.getElementById('prereq_badge_' + milNumber);
+            const prereqWarning = document.getElementById('prereq_warning_' + milNumber);
 
             const isPassed = Boolean(selectedCourseId && TRAINEES_PASSED[milNumber] && TRAINEES_PASSED[milNumber][selectedCourseId]);
+            const missingPrereq = Boolean(prereq && !(TRAINEES_PASSED[milNumber] && TRAINEES_PASSED[milNumber][prereq.id]));
 
             if (isPassed) {
                 const passInfo = TRAINEES_PASSED[milNumber][selectedCourseId];
@@ -1222,17 +1510,34 @@
                     warning.style.display = 'block';
                     warning.textContent = `اجتاز هذه الدورة بنجاح مسبقاً (دفعة: ${passInfo.batch} - تقدير: ${passInfo.grade}) - محظور إعادة التسجيل`;
                 }
+                if (prereqBadge) prereqBadge.style.display = 'none';
+                if (prereqWarning) prereqWarning.style.display = 'none';
+                row.classList.add('table-light');
+            } else if (missingPrereq) {
+                if (cb) {
+                    cb.checked = false;
+                    cb.disabled = true;
+                    highlightRow(cb);
+                }
+                if (badge) badge.style.display = 'none';
+                if (warning) warning.style.display = 'none';
+                if (prereqBadge) {
+                    prereqBadge.style.display = 'inline-block';
+                    prereqBadge.title = `يتطلب دراسة واجتياز دورة "${prereq.name}" بنجاح أولاً`;
+                }
+                if (prereqWarning) {
+                    prereqWarning.style.display = 'block';
+                    prereqWarning.textContent = `محظور الدخول: لم يدرس دورة "${prereq.name}" وينجح فيها بعد`;
+                }
                 row.classList.add('table-light');
             } else {
                 if (cb) {
                     cb.disabled = false;
                 }
-                if (badge) {
-                    badge.style.display = 'none';
-                }
-                if (warning) {
-                    warning.style.display = 'none';
-                }
+                if (badge) badge.style.display = 'none';
+                if (warning) warning.style.display = 'none';
+                if (prereqBadge) prereqBadge.style.display = 'none';
+                if (prereqWarning) prereqWarning.style.display = 'none';
                 row.classList.remove('table-light');
             }
         });
@@ -1666,6 +1971,574 @@
         if (customUnitInput && finalUnitInput) {
             finalUnitInput.value = customUnitInput.value.trim();
         }
+    }
+
+    // ==========================================
+    // إدارة نافذة إضافة دارس جديد في النظام
+    // ==========================================
+    const CATEGORY_RANKS = {
+        'officer': ['ملازم', 'ملازم أول', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول'],
+        'nco': ['جندي', 'وكيل عريف', 'عريف', 'رقيب', 'رقيب أول', 'مساعد', 'مساعد أول'],
+        'civilian': ['موظف', 'مهندس', 'إداري', 'فني', 'محاسب', 'أخصائي', 'باحث', 'مستشار', 'كاتب']
+    };
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function openAddTraineeModal() {
+        const alertEl = document.getElementById('addTraineeModalAlert');
+        if (alertEl) {
+            alertEl.classList.add('d-none');
+            alertEl.textContent = '';
+        }
+        const form = document.getElementById('addNewTraineeForm');
+        if (form) form.reset();
+
+        // تعيين التصنيف الافتراضي وفق فئة الدورة المحددة حالياً
+        const targetCatSelect = document.getElementById('targetCategorySelector');
+        const modalCatSelect = document.getElementById('modalTraineeCategory');
+        if (targetCatSelect && modalCatSelect) {
+            const currentTargetCat = targetCatSelect.value;
+            if (currentTargetCat === 'officer' || currentTargetCat === 'nco' || currentTargetCat === 'civilian') {
+                modalCatSelect.value = currentTargetCat;
+            } else if (currentCategoryTab && (currentCategoryTab === 'officer' || currentCategoryTab === 'nco' || currentCategoryTab === 'civilian')) {
+                modalCatSelect.value = currentCategoryTab;
+            } else {
+                modalCatSelect.value = 'officer';
+            }
+        }
+
+        handleModalCategoryChange();
+        handleModalForceChange();
+        handleModalProfessionChange();
+        handleModalStateChange();
+
+        const modalEl = document.getElementById('addNewTraineeModal');
+        if (modalEl) {
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+            setTimeout(() => {
+                const milInput = document.getElementById('modalTraineeMilNumber');
+                if (milInput) milInput.focus();
+            }, 350);
+        }
+    }
+
+    function handleModalCategoryChange() {
+        const catSelect = document.getElementById('modalTraineeCategory');
+        const rankSelect = document.getElementById('modalTraineeRank');
+        if (!catSelect || !rankSelect) return;
+
+        const cat = catSelect.value || 'officer';
+        const ranks = CATEGORY_RANKS[cat] || [];
+
+        let html = '<option value="">-- اختر الرتبة / الدرجة --</option>';
+        ranks.forEach(r => {
+            html += `<option value="${r}">${r}</option>`;
+        });
+        html += '<option value="__custom__">✍️ رتبة أخرى (كتابة يدوية)</option>';
+        rankSelect.innerHTML = html;
+
+        const customRank = document.getElementById('modalTraineeCustomRank');
+        if (customRank) {
+            customRank.value = '';
+            customRank.style.display = 'none';
+        }
+
+        handleModalRankChange();
+    }
+
+    function handleModalRankChange() {
+        const catSelect = document.getElementById('modalTraineeCategory');
+        const rankSelect = document.getElementById('modalTraineeRank');
+        const customRank = document.getElementById('modalTraineeCustomRank');
+        const staffCol = document.getElementById('modalTraineeStaffCol');
+        const staffSelect = document.getElementById('modalTraineeStaffStatus');
+
+        if (!rankSelect) return;
+
+        let rankVal = rankSelect.value;
+        if (rankVal === '__custom__') {
+            if (customRank) {
+                customRank.style.display = 'block';
+                rankVal = customRank.value.trim();
+            }
+        } else {
+            if (customRank) customRank.style.display = 'none';
+        }
+
+        const isOfficer = catSelect && catSelect.value === 'officer';
+        if (isOfficer && STAFF_ELIGIBLE_RANKS.includes(rankVal)) {
+            if (staffCol) staffCol.style.display = 'block';
+        } else {
+            if (staffCol) staffCol.style.display = 'none';
+            if (staffSelect) staffSelect.value = '';
+        }
+    }
+
+    function handleModalForceChange() {
+        const forceSelect = document.getElementById('modalTraineeForce');
+        const unitSelect = document.getElementById('modalTraineeUnit');
+        const customUnit = document.getElementById('modalTraineeCustomUnit');
+        if (!forceSelect || !unitSelect) return;
+
+        const force = forceSelect.value;
+        const units = FORCE_UNITS[force] || [];
+
+        let html = '<option value="">-- اختر الوحدة --</option>';
+        units.forEach(u => {
+            html += `<option value="${u}">${u}</option>`;
+        });
+        html += '<option value="__custom__">✍️ وحدة أخرى (كتابة يدوية)</option>';
+        unitSelect.innerHTML = html;
+
+        if (customUnit) {
+            customUnit.value = '';
+            customUnit.style.display = 'none';
+        }
+    }
+
+    function handleModalUnitChange() {
+        const unitSelect = document.getElementById('modalTraineeUnit');
+        const customUnit = document.getElementById('modalTraineeCustomUnit');
+        if (!unitSelect || !customUnit) return;
+
+        if (unitSelect.value === '__custom__') {
+            customUnit.style.display = 'block';
+            customUnit.focus();
+        } else {
+            customUnit.style.display = 'none';
+        }
+    }
+
+    function handleModalProfessionChange() {
+        const profSelect = document.getElementById('modalTraineeProfession');
+        const customProf = document.getElementById('modalTraineeCustomProfession');
+        if (!profSelect || !customProf) return;
+
+        if (profSelect.value === '__custom__') {
+            customProf.style.display = 'block';
+            customProf.focus();
+        } else {
+            customProf.style.display = 'none';
+        }
+    }
+
+    function handleModalStateChange() {
+        const stateSelect = document.getElementById('modalTraineeState');
+        const customState = document.getElementById('modalTraineeCustomState');
+        if (!stateSelect || !customState) return;
+
+        if (stateSelect.value === '__custom__') {
+            customState.style.display = 'block';
+            customState.focus();
+        } else {
+            customState.style.display = 'none';
+        }
+    }
+
+    function submitQuickAddTrainee() {
+        const alertEl = document.getElementById('addTraineeModalAlert');
+        const submitBtn = document.getElementById('btnSubmitAddTrainee');
+
+        const milInput = document.getElementById('modalTraineeMilNumber');
+        const catSelect = document.getElementById('modalTraineeCategory');
+        const rankSelect = document.getElementById('modalTraineeRank');
+        const customRank = document.getElementById('modalTraineeCustomRank');
+        const nameInput = document.getElementById('modalTraineeName');
+        const batchInput = document.getElementById('modalTraineeBatch');
+        const profSelect = document.getElementById('modalTraineeProfession');
+        const customProf = document.getElementById('modalTraineeCustomProfession');
+        const staffSelect = document.getElementById('modalTraineeStaffStatus');
+        const forceSelect = document.getElementById('modalTraineeForce');
+        const unitSelect = document.getElementById('modalTraineeUnit');
+        const customUnit = document.getElementById('modalTraineeCustomUnit');
+        const movDateInput = document.getElementById('modalTraineeMovementDate');
+        const phoneInput = document.getElementById('modalTraineePhone');
+        const stateSelect = document.getElementById('modalTraineeState');
+        const customState = document.getElementById('modalTraineeCustomState');
+        const cityInput = document.getElementById('modalTraineeCity');
+        const neighborhoodInput = document.getElementById('modalTraineeNeighborhood');
+        const blockInput = document.getElementById('modalTraineeBlock');
+        const houseInput = document.getElementById('modalTraineeHouse');
+
+        const mil = (milInput ? milInput.value : '').trim();
+        const name = (nameInput ? nameInput.value : '').trim();
+        const cat = catSelect ? catSelect.value : 'officer';
+
+        let rank = '';
+        if (rankSelect) {
+            rank = (rankSelect.value === '__custom__' && customRank) ? customRank.value.trim() : rankSelect.value.trim();
+        }
+
+        let prof = '';
+        if (profSelect) {
+            prof = (profSelect.value === '__custom__' && customProf) ? customProf.value.trim() : profSelect.value.trim();
+        }
+
+        let staff = (staffSelect && staffSelect.value) ? staffSelect.value.trim() : '';
+        let force = forceSelect ? forceSelect.value.trim() : '';
+
+        let unit = '';
+        if (unitSelect) {
+            unit = (unitSelect.value === '__custom__' && customUnit) ? customUnit.value.trim() : unitSelect.value.trim();
+        }
+
+        let state = '';
+        if (stateSelect) {
+            state = (stateSelect.value === '__custom__' && customState) ? customState.value.trim() : stateSelect.value.trim();
+        }
+
+        const batch = batchInput ? batchInput.value.trim() : '';
+        const phone = phoneInput ? phoneInput.value.trim() : '';
+        const movDate = movDateInput ? movDateInput.value.trim() : '';
+        const city = cityInput ? cityInput.value.trim() : '';
+        const neighborhood = neighborhoodInput ? neighborhoodInput.value.trim() : '';
+        const block = blockInput ? blockInput.value.trim() : '';
+        const house = houseInput ? houseInput.value.trim() : '';
+
+        // التحقق من الحقول
+        if (!mil) {
+            showModalError('يرجى إدخال النمرة العسكرية للدارس.');
+            if (milInput) milInput.focus();
+            return;
+        }
+        if (!/^\d+$/.test(mil)) {
+            showModalError('النمرة العسكرية يجب أن تحتوي على أرقام فقط.');
+            if (milInput) milInput.focus();
+            return;
+        }
+        if (!name) {
+            showModalError('يرجى إدخال الاسم الكامل للدارس.');
+            if (nameInput) nameInput.focus();
+            return;
+        }
+        if (!rank) {
+            showModalError('يرجى اختيار أو كتابة رتبة الدارس.');
+            if (rankSelect) rankSelect.focus();
+            return;
+        }
+        if (phone && phone.length !== 10) {
+            showModalError('رقم الهاتف يجب أن يتكون من 10 أرقام (مثال: 0912345678).');
+            if (phoneInput) phoneInput.focus();
+            return;
+        }
+
+        // تجهيز أقارب الطوارئ
+        const relatives = [];
+        for (let i = 1; i <= 4; i++) {
+            const rName = (document.getElementById(`modalRelativeName_${i}`)?.value || '').trim();
+            const rKin = (document.getElementById(`modalRelativeKin_${i}`)?.value || '').trim();
+            const rPhone = (document.getElementById(`modalRelativePhone_${i}`)?.value || '').trim();
+            const rAddr = (document.getElementById(`modalRelativeAddr_${i}`)?.value || '').trim();
+            if (rName || rKin || rPhone || rAddr) {
+                relatives.push({ name: rName, kinship: rKin, phone: rPhone, address: rAddr });
+            }
+        }
+
+        const payload = {
+            military_number: mil,
+            name: name,
+            category: cat,
+            rank: rank,
+            profession: prof,
+            staff_status: staff,
+            force: force,
+            unit: unit,
+            batch: batch,
+            phone: phone,
+            residence_state: state,
+            residence_city: city,
+            residence_neighborhood: neighborhood,
+            residence_block: block,
+            residence_house_number: house,
+            relatives: relatives
+        };
+
+        if (alertEl) alertEl.classList.add('d-none');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> جارٍ الحفظ وإدراج الدارس...';
+        }
+
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+
+        fetch("{% url 'training:trainee_quick_add_api' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify(payload)
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="bi bi-check-circle-fill fs-5"></i> <span>حفظ وإضافة الدارس للجدول</span>';
+            }
+
+            if (data.success && data.trainee) {
+                const tr = data.trainee;
+                addOrUpdateTraineeInTable(tr, movDate);
+
+                // إغلاق النافذة المنبثقة
+                const modalEl = document.getElementById('addNewTraineeModal');
+                if (modalEl) {
+                    const modal = bootstrap.Modal.getInstance(modalEl);
+                    if (modal) modal.hide();
+                }
+
+                // عرض رسالة نجاح أعلى الخطوة 2
+                showStep2Toast(`تم بنجاح حفظ بيانات الدارس "${tr.name}" (نمرة: ${tr.military_number}) وإدراجه في جدول الدورة الحالية مع تحديده تلقائياً.`, 'success');
+            } else {
+                showModalError(data.error || 'حدث خطأ أثناء حفظ بيانات الدارس.');
+            }
+        })
+        .catch(err => {
+            console.error('Error quick adding trainee:', err);
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="bi bi-check-circle-fill fs-5"></i> <span>حفظ وإضافة الدارس للجدول</span>';
+            }
+            showModalError('حدث خطأ في الاتصال بالخادم، يرجى إعادة المحاولة.');
+        });
+
+        function showModalError(msg) {
+            if (alertEl) {
+                alertEl.textContent = msg;
+                alertEl.classList.remove('d-none');
+                alertEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            } else {
+                alert(msg);
+            }
+        }
+    }
+
+    function addOrUpdateTraineeInTable(tr, movDate) {
+        const mil = tr.military_number;
+        const name = tr.name;
+        const cat = tr.category || 'officer';
+        const rank = tr.rank || '';
+        const prof = tr.profession || '';
+        const staff = tr.staff_status || '';
+        const force = tr.force || '';
+        const unit = tr.unit || '';
+
+        // حساب الرتبة المركبة
+        let compositeRank = rank;
+        if (prof) compositeRank = compositeRank ? (compositeRank + ' ' + prof) : prof;
+        if (staff) compositeRank = compositeRank ? (compositeRank + ' ' + staff) : staff;
+
+        const tbody = document.querySelector('#traineesTable tbody');
+        if (!tbody) return;
+
+        let row = document.getElementById('trainee_row_' + mil);
+        const isNew = !row;
+
+        if (isNew) {
+            row = document.createElement('tr');
+            row.className = 'trainee-row trainee-row-selected';
+            row.id = 'trainee_row_' + mil;
+            row.setAttribute('data-category', cat);
+            row.setAttribute('data-military-number', mil);
+            row.setAttribute('data-search', `${name} ${mil} ${force} ${unit}`.toLowerCase());
+
+            const ranksList = CATEGORY_RANKS[cat] || [];
+            let rankOptionsHtml = '<option value="">-- اختر الرتبة --</option>';
+            ranksList.forEach(r => {
+                rankOptionsHtml += `<option value="${r}" ${r === rank ? 'selected' : ''}>${r}</option>`;
+            });
+            const isCustomRank = rank && !ranksList.includes(rank);
+            rankOptionsHtml += `<option value="__custom__" ${isCustomRank ? 'selected' : ''}>✍️ رتبة أخرى (كتابة يدوية)</option>`;
+
+            const profsList = ['تقني', 'مهندس', 'دكتور', 'طبيب', 'صيدلي', 'حقوقي', 'طيار', 'بحري', 'إداري', 'فني', 'محاسب'];
+            let profOptionsHtml = '<option value="">-- بدون مهنة --</option>';
+            profsList.forEach(p => {
+                profOptionsHtml += `<option value="${p}" ${p === prof ? 'selected' : ''}>${p}</option>`;
+            });
+            const isCustomProf = prof && !profsList.includes(prof);
+            profOptionsHtml += `<option value="__custom__" ${isCustomProf ? 'selected' : ''}>✍️ مهنة أخرى (يدوية)</option>`;
+
+            const isStaffEligible = cat === 'officer' && STAFF_ELIGIBLE_RANKS.includes(rank);
+
+            const forcesList = ['القوات البرية', 'القوات البحرية', 'القوات الجوية', 'قوات الدفاع الجوي'];
+            let forceOptionsHtml = '<option value="">-- اختر القوة --</option>';
+            forcesList.forEach(f => {
+                forceOptionsHtml += `<option value="${f}" ${f === force ? 'selected' : ''}>${f}</option>`;
+            });
+
+            const unitsList = FORCE_UNITS[force] || [];
+            let unitOptionsHtml = '<option value="">-- اختر الوحدة --</option>';
+            unitsList.forEach(u => {
+                unitOptionsHtml += `<option value="${u}" ${u === unit ? 'selected' : ''}>${u}</option>`;
+            });
+            const isCustomUnit = unit && !unitsList.includes(unit);
+            unitOptionsHtml += `<option value="__custom__" ${isCustomUnit ? 'selected' : ''}>✍️ وحدة أخرى (كتابة يدوية)</option>`;
+
+            row.innerHTML = `
+                <td class="text-center">
+                    <input type="checkbox" name="selected_trainees" value="${mil}"
+                        id="trainee_cb_${mil}"
+                        class="form-check-input trainee-checkbox"
+                        style="width: 20px; height: 20px; cursor: pointer;"
+                        checked
+                        onchange="updateSelectedCount(); highlightRow(this);">
+                    <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 py-1 px-2 mt-1 passed-course-badge" id="passed_badge_${mil}" style="display: none; font-size: 0.72rem;">
+                        <i class="bi bi-shield-x me-1"></i>أكمل ونجح مسبقاً
+                    </span>
+                    <span class="badge bg-warning bg-opacity-25 text-dark border border-warning py-1 px-2 mt-1 prereq-course-badge" id="prereq_badge_${mil}" style="display: none; font-size: 0.72rem;">
+                        <i class="bi bi-lock-fill me-1"></i>متطلب غير مستوفى
+                    </span>
+                </td>
+                <td>
+                    <span class="badge bg-dark bg-opacity-10 text-dark font-monospace px-2 py-1 border">
+                        ${mil}
+                    </span>
+                </td>
+                <td>
+                    <strong class="text-dark d-block">${escapeHtml(name)}</strong>
+                    <small class="text-danger fw-bold passed-course-warning" id="passed_warning_${mil}" style="display: none;">
+                        اجتاز هذه الدورة بنجاح مسبقاً (محظور إعادة التسجيل)
+                    </small>
+                    <small class="text-danger fw-bold prereq-course-warning" id="prereq_warning_${mil}" style="display: none;">
+                    </small>
+                </td>
+                <td>
+                    ${cat === 'officer' ? '<span class="badge badge-officer px-2 py-1 rounded-pill">ضباط</span>' : (cat === 'nco' ? '<span class="badge badge-nco px-2 py-1 rounded-pill">ضباط صف</span>' : '<span class="badge badge-civilian px-2 py-1 rounded-pill">مدنيين</span>')}
+                </td>
+                <td>
+                    <input type="hidden" name="rank_${mil}" id="final_rank_${mil}" value="${escapeHtml(compositeRank)}">
+                    <select id="rank_select_${mil}" class="form-select form-select-sm" onchange="handleRankSelect('${mil}')">
+                        ${rankOptionsHtml}
+                    </select>
+                    <input type="text" id="custom_rank_${mil}" class="form-control form-control-sm mt-1" style="display: ${isCustomRank ? 'block' : 'none'};" value="${isCustomRank ? escapeHtml(rank) : ''}" placeholder="اكتب الرتبة يدوياً" oninput="syncRank('${mil}')">
+                </td>
+                <td>
+                    <select name="profession_${mil}" id="profession_select_${mil}" class="form-select form-select-sm" onchange="handleProfessionChange('${mil}')">
+                        ${profOptionsHtml}
+                    </select>
+                    <input type="text" id="custom_profession_${mil}" class="form-control form-control-sm mt-1" style="display: ${isCustomProf ? 'block' : 'none'};" value="${isCustomProf ? escapeHtml(prof) : ''}" placeholder="اكتب المهنة يدوياً" oninput="syncRank('${mil}')">
+                </td>
+                <td class="text-center">
+                    <div id="staff_container_${mil}" style="display: ${isStaffEligible ? 'block' : 'none'};">
+                        <select name="staff_status_${mil}" id="staff_select_${mil}" class="form-select form-select-sm border-warning fw-bold text-dark" onchange="syncRank('${mil}')">
+                            <option value="">-- بدون ركن --</option>
+                            <option value="ركن" ${staff === 'ركن' ? 'selected' : ''}>ركن (أركان حرب)</option>
+                        </select>
+                    </div>
+                    <span id="staff_placeholder_${mil}" class="text-muted small" style="display: ${isStaffEligible ? 'none' : 'inline'};">--</span>
+                </td>
+                <td>
+                    <select name="force_${mil}" id="force_select_${mil}" class="form-select form-select-sm" onchange="handleForceChange('${mil}')">
+                        ${forceOptionsHtml}
+                    </select>
+                </td>
+                <td>
+                    <input type="hidden" name="unit_${mil}" id="final_unit_${mil}" value="${escapeHtml(unit)}">
+                    <select id="unit_select_${mil}" class="form-select form-select-sm ${force ? '' : 'bg-light'}" data-initial-unit="${escapeHtml(unit)}" ${force ? '' : 'disabled'} onchange="handleUnitSelect('${mil}')">
+                        ${unitOptionsHtml}
+                    </select>
+                    <input type="text" id="custom_unit_${mil}" class="form-control form-control-sm mt-1" style="display: ${isCustomUnit ? 'block' : 'none'};" value="${isCustomUnit ? escapeHtml(unit) : ''}" placeholder="اكتب اسم الوحدة يدوياً" oninput="syncUnit('${mil}')">
+                </td>
+                <td>
+                    <input type="date" name="movement_order_date_${mil}" id="mov_date_${mil}" value="${escapeHtml(movDate)}" class="form-control form-control-sm border-danger-subtle">
+                </td>
+                <td>
+                    <input type="file" name="movement_order_file_${mil}" id="mov_file_${mil}" class="form-control form-control-sm border-primary-subtle" accept="image/*,.pdf">
+                </td>
+            `;
+
+            // إدراج الصف في أعلى الجدول بعد رسالة الاختيار الأولى
+            const firstRow = document.getElementById('selectCategoryFirstRow');
+            if (firstRow && firstRow.nextSibling) {
+                tbody.insertBefore(row, firstRow.nextSibling);
+            } else {
+                tbody.insertBefore(row, tbody.firstChild);
+            }
+
+            // تحديث أعداد الفئات
+            const catBadgeId = 'btn-cat-' + cat;
+            const catBtn = document.getElementById(catBadgeId);
+            if (catBtn) {
+                const badge = catBtn.querySelector('.badge');
+                if (badge) {
+                    const cur = parseInt(badge.textContent.trim(), 10) || 0;
+                    badge.textContent = cur + 1;
+                }
+            }
+            const allBtn = document.getElementById('btn-cat-all');
+            if (allBtn) {
+                const badge = allBtn.querySelector('.badge');
+                if (badge) {
+                    const cur = parseInt(badge.textContent.trim(), 10) || 0;
+                    badge.textContent = cur + 1;
+                }
+            }
+        } else {
+            // تحديث صف قائم بالفعل
+            const cb = document.getElementById('trainee_cb_' + mil);
+            if (cb) {
+                cb.checked = true;
+                highlightRow(cb);
+            }
+            if (movDate) {
+                const dateInput = document.getElementById('mov_date_' + mil);
+                if (dateInput) dateInput.value = movDate;
+            }
+        }
+
+        // تفعيل التبويب المطابق لفئة الدارس ليظهر فوراً
+        if (!currentCategoryTab || currentCategoryTab !== cat) {
+            const catBtn = document.getElementById('btn-cat-' + cat);
+            if (catBtn && catBtn.style.display !== 'none') {
+                filterByCategoryTab(cat, catBtn);
+            } else {
+                filterByCategoryTab('all', document.getElementById('btn-cat-all'));
+            }
+        } else {
+            applyTraineeFilters();
+        }
+
+        updateSelectedCount();
+        updatePassedTraineesRestrictions();
+
+        // وميض الصف المضاف والنزول إليه
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.style.transition = 'background-color 0.5s ease';
+        row.style.backgroundColor = '#dcfce7';
+        setTimeout(() => {
+            row.style.backgroundColor = '';
+        }, 2000);
+    }
+
+    function showStep2Toast(message, type = 'success') {
+        let toast = document.getElementById('step2DynamicNotification');
+        if (!toast) {
+            toast = document.createElement('div');
+            toast.id = 'step2DynamicNotification';
+            const cardBody = document.querySelector('#step2Container .card');
+            if (cardBody && cardBody.parentElement) {
+                cardBody.parentElement.insertBefore(toast, cardBody);
+            } else {
+                const container = document.getElementById('step2Container');
+                if (container) container.insertBefore(toast, container.firstChild);
+            }
+        }
+        toast.className = `alert alert-${type} alert-dismissible fade show mb-3 shadow-sm rounded-3 d-flex align-items-center gap-2`;
+        toast.innerHTML = `
+            <i class="bi bi-${type === 'success' ? 'check-circle-fill text-success' : 'exclamation-triangle-fill text-warning'} fs-5"></i>
+            <div class="flex-grow-1 fw-bold">${message}</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="إغلاق"></button>
+        `;
+        toast.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     // تهيئة جميع صفوف الدارسين ومراقبة الأحداث عند التحميل

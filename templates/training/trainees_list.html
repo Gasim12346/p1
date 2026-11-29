@@ -18,7 +18,7 @@
         </h2>
     </div>
     
-    {% if is_registrar %}
+    {% if user_perms.trainees.add %}
     <div class="w-100 w-sm-auto">
         <button type="button" class="btn btn-primary btn-lg rounded-3 fw-bold px-4 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 w-100" data-bs-toggle="modal" data-bs-target="#addTraineeModal">
             <i class="bi bi-person-plus-fill fs-5"></i>
@@ -207,13 +207,17 @@
                                 <button type="button" class="btn btn-sm btn-outline-secondary rounded-2 px-2 py-1 me-1 text-dark" data-bs-toggle="modal" data-bs-target="#traineeDetailModal_{{ trainee.military_number }}" title="عرض تفاصيل السكن وأقرب الأقربين">
                                     <i class="bi bi-card-text text-primary"></i> تفاصيل
                                 </button>
+                                {% if user_perms.trainees.export or user_perms.trainees.view %}
                                 <a href="{% url 'training:trainee_transcript' trainee.military_number %}" class="btn btn-sm btn-outline-info rounded-2 px-2 py-1 me-1 text-dark" title="السجل التدريبي وشهادات الدارس">
                                     <i class="bi bi-mortarboard-fill text-primary"></i> الدورات
                                 </a>
-                                {% if is_registrar %}
+                                {% endif %}
+                                {% if user_perms.trainees.edit %}
                                     <a href="{% url 'training:trainee_edit' trainee.military_number %}" class="btn btn-sm btn-outline-primary rounded-2 px-2 py-1 me-1" title="تعديل بيانات الدارس">
                                         <i class="bi bi-pencil-fill"></i> تعديل
                                     </a>
+                                {% endif %}
+                                {% if user_perms.trainees.delete %}
                                     <a href="{% url 'training:trainee_delete' trainee.military_number %}" class="btn btn-sm btn-outline-danger rounded-2 px-2 py-1" title="حذف الدارس">
                                         <i class="bi bi-trash-fill"></i>
                                     </a>
@@ -228,9 +232,11 @@
                                 <i class="bi bi-inbox text-muted" style="font-size: 3.5rem;"></i>
                                 <h5 class="fw-bold text-dark mt-3">لا توجد بيانات مطابقة</h5>
                                 <p class="text-muted mb-3">لم يتم العثور على أي دارس بناءً على معايير البحث أو التصفية الحالية.</p>
+                                {% if user_perms.trainees.add %}
                                 <button type="button" class="btn btn-primary rounded-3 px-4" data-bs-toggle="modal" data-bs-target="#addTraineeModal">
                                     <i class="bi bi-person-plus-fill me-1"></i> تسجيل أول دارس الآن
                                 </button>
+                                {% endif %}
                             </div>
                         </td>
                     </tr>
@@ -349,7 +355,7 @@
             </div>
             <div class="modal-footer bg-light py-2 px-4">
                 <button type="button" class="btn btn-secondary rounded-3 px-4" data-bs-dismiss="modal">إغلاق</button>
-                {% if is_registrar %}
+                {% if user_perms.trainees.edit %}
                     <a href="{% url 'training:trainee_edit' trainee.military_number %}" class="btn btn-primary rounded-3 px-4">
                         <i class="bi bi-pencil-fill me-1"></i> تعديل بيانات الدارس
                     </a>

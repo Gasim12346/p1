@@ -401,15 +401,18 @@ class UserCreateForm(forms.ModelForm):
     def clean_phone(self):
         phone = validate_and_clean_phone(self.cleaned_data.get('phone'), 'رقم الهاتف')
         if phone:
-            if UserProfile.objects.filter(phone=phone).exists():
-                raise forms.ValidationError('رقم الهاتف هذا مسجل مسبقاً لمستخدم آخر في المنظومة، يرجى إدخال رقم هاتف مختلف.')
+            existing = UserProfile.objects.filter(phone=phone).select_related('user').first()
+            if existing:
+                u_name = existing.user.username if existing.user else 'مستخدم آخر'
+                raise forms.ValidationError(f'رقم الهاتف هذا مسجل مسبقاً لحساب المستخدم ({u_name}) في المنظومة، يرجى إدخال رقم هاتف مختلف.')
         return phone
 
     def clean_email(self):
         email = validate_and_clean_email(self.cleaned_data.get('email'))
         if email:
-            if User.objects.filter(email__iexact=email).exists():
-                raise forms.ValidationError('عنوان البريد الإلكتروني هذا مسجل مسبقاً لمستخدم آخر في المنظومة، يرجى اختيار بريد إلكتروني مختلف.')
+            existing = User.objects.filter(email__iexact=email).first()
+            if existing:
+                raise forms.ValidationError(f'عنوان البريد الإلكتروني هذا مسجل مسبقاً لحساب المستخدم ({existing.username}) في المنظومة، يرجى اختيار بريد إلكتروني مختلف.')
         return email
 
     def clean_username(self):
@@ -602,8 +605,10 @@ class UserEditForm(forms.ModelForm):
             qs = UserProfile.objects.filter(phone=phone)
             if self.instance and self.instance.pk:
                 qs = qs.exclude(user_id=self.instance.pk)
-            if qs.exists():
-                raise forms.ValidationError('رقم الهاتف هذا مسجل مسبقاً لمستخدم آخر في المنظومة، يرجى إدخال رقم هاتف مختلف.')
+            existing = qs.select_related('user').first()
+            if existing:
+                u_name = existing.user.username if existing.user else 'مستخدم آخر'
+                raise forms.ValidationError(f'رقم الهاتف هذا مسجل مسبقاً لحساب المستخدم ({u_name}) في المنظومة، يرجى إدخال رقم هاتف مختلف.')
         return phone
 
     def clean_email(self):
@@ -612,8 +617,9 @@ class UserEditForm(forms.ModelForm):
             qs = User.objects.filter(email__iexact=email)
             if self.instance and self.instance.pk:
                 qs = qs.exclude(pk=self.instance.pk)
-            if qs.exists():
-                raise forms.ValidationError('عنوان البريد الإلكتروني هذا مسجل مسبقاً لمستخدم آخر في المنظومة، يرجى اختيار بريد إلكتروني مختلف.')
+            existing = qs.first()
+            if existing:
+                raise forms.ValidationError(f'عنوان البريد الإلكتروني هذا مسجل مسبقاً لحساب المستخدم ({existing.username}) في المنظومة، يرجى اختيار بريد إلكتروني مختلف.')
         return email
 
     class Meta:

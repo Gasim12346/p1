@@ -77,7 +77,7 @@
         </h2>
     </div>
 
-    {% if is_registrar %}
+    {% if user_perms.courses.add %}
     <div class="d-flex gap-2 w-100 w-sm-auto">
         <button type="button" class="btn btn-warning fw-bold px-4 py-2 rounded-3 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 w-100" data-bs-toggle="modal" data-bs-target="#addCourseModal">
             <i class="bi bi-plus-circle-fill"></i>
@@ -149,7 +149,7 @@
                     <span class="badge bg-primary bg-opacity-10 text-primary mb-1 small">{{ selected_category.name }}</span>
                     <h6 class="fw-bold mb-0 text-dark">قائمة الدورات المعتمدة</h6>
                 </div>
-                {% if is_registrar %}
+                {% if user_perms.courses.add %}
                 <button type="button" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#addCourseModal" title="إضافة دورة تحت هذا التصنيف">
                     <i class="bi bi-plus-lg"></i> دورة جديدة
                 </button>
@@ -168,6 +168,14 @@
                                 </span>
                             </div>
                             <h6 class="fw-bold text-dark mb-1">{{ course.name }}</h6>
+                            {% if course.prerequisite %}
+                                <div class="mb-2">
+                                    <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25 rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                                        <i class="bi bi-link-45deg"></i>
+                                        <span>مرتبطة بدورة: {{ course.prerequisite.name }}</span>
+                                    </span>
+                                </div>
+                            {% endif %}
                             {% if course.description %}
                                 <p class="text-muted small mb-2 text-truncate">{{ course.description }}</p>
                             {% endif %}
@@ -177,14 +185,18 @@
                             <small class="text-muted">
                                 <i class="bi bi-clock-history me-1"></i> {{ course.total_hours }} ساعة تدريبية
                             </small>
-                            {% if is_registrar %}
+                            {% if user_perms.courses.edit or user_perms.courses.delete %}
                             <div class="btn-group btn-group-sm">
+                                {% if user_perms.courses.edit %}
                                 <a href="{% url 'training:course_edit' course.id %}" class="btn btn-outline-secondary py-0 px-2" title="تعديل الدورة">
                                     <i class="bi bi-pencil"></i>
                                 </a>
+                                {% endif %}
+                                {% if user_perms.courses.delete %}
                                 <a href="{% url 'training:course_delete' course.id %}" class="btn btn-outline-danger py-0 px-2" title="حذف الدورة">
                                     <i class="bi bi-trash"></i>
                                 </a>
+                                {% endif %}
                             </div>
                             {% endif %}
                         </div>
@@ -193,7 +205,7 @@
                     <div class="text-center py-5 text-muted">
                         <i class="bi bi-journal-x fs-1 text-muted opacity-50 d-block mb-2"></i>
                         <p class="mb-3 small">لا توجد دورات مسجلة تحت تصنيف "{{ selected_category.name }}"</p>
-                        {% if is_registrar %}
+                        {% if user_perms.courses.add %}
                         <button type="button" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#addCourseModal">
                             <i class="bi bi-plus-lg me-1"></i> أضف دورة الآن
                         </button>
@@ -212,11 +224,17 @@
                     {% if selected_course %}
                         <span class="badge bg-warning bg-opacity-20 text-dark mb-1 small">{{ selected_course.course_number }}</span>
                         <h6 class="fw-bold mb-0 text-dark">مواد: {{ selected_course.name }}</h6>
+                        {% if selected_course.prerequisite %}
+                            <small class="text-primary d-inline-flex align-items-center gap-1 mt-1 fw-bold">
+                                <i class="bi bi-link-45deg"></i>
+                                <span>المتطلب الأساسي للدخول: اجتياز دورة "{{ selected_course.prerequisite.name }}" بنجاح</span>
+                            </small>
+                        {% endif %}
                     {% else %}
                         <h6 class="fw-bold mb-0 text-dark">المواد الدراسية ومقررات الدورة</h6>
                     {% endif %}
                 </div>
-                {% if selected_course and is_registrar %}
+                {% if selected_course and user_perms.courses.add %}
                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#addSubjectModal">
                         <i class="bi bi-plus-lg"></i>
                         <span>إضافة مادة</span>
@@ -283,14 +301,18 @@
                                             </span>
                                         </td>
                                         <td class="text-center">
-                                            {% if is_registrar %}
+                                            {% if user_perms.courses.edit or user_perms.courses.delete %}
                                             <div class="btn-group btn-group-sm">
+                                                {% if user_perms.courses.edit %}
                                                 <a href="{% url 'training:subject_edit' sub.id %}" class="btn btn-outline-primary py-0 px-2" title="تعديل المادة">
                                                     <i class="bi bi-pencil-fill"></i>
                                                 </a>
+                                                {% endif %}
+                                                {% if user_perms.courses.delete %}
                                                 <a href="{% url 'training:subject_delete' sub.id %}" class="btn btn-outline-danger py-0 px-2" title="حذف المادة">
                                                     <i class="bi bi-trash-fill"></i>
                                                 </a>
+                                                {% endif %}
                                             </div>
                                             {% else %}
                                             <span class="text-muted small">-</span>
@@ -302,7 +324,7 @@
                                         <td colspan="5" class="text-center py-5 text-muted">
                                             <i class="bi bi-book text-muted opacity-50 fs-2 d-block mb-2"></i>
                                             <p class="mb-2">لم يتم إدراج مواد دراسية لهذه الدورة بعد.</p>
-                                            {% if is_registrar %}
+                                            {% if user_perms.courses.add %}
                                             <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addSubjectModal">
                                                 <i class="bi bi-plus-lg me-1"></i> أضف أول مادة دراسية الآن
                                             </button>
@@ -361,6 +383,15 @@
                             <label class="form-label fw-bold text-dark">درجة المواظبة <span class="text-danger">*</span></label>
                             {{ course_form.attendance_max_grade }}
                             <small class="text-muted d-block mt-1">درجة المواظبة المعتمدة (10)</small>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label fw-bold text-dark d-flex align-items-center gap-1">
+                                <i class="bi bi-link-45deg text-primary fs-5"></i>
+                                <span>ربط بدورة سابقة (متطلب أساسي - اختياري)</span>
+                            </label>
+                            {{ course_form.prerequisite }}
+                            <small class="text-muted d-block mt-1">إذا تم ربط الدورة بدورة أخرى (مثلاً: شبكات متقدمة مرتبطة بـ شبكات أساسية)، فلن يتمكن أي طالب من دخول هذه الدورة إلا بعد دراسة الدورة المرتبطة والنجاح فيها.</small>
                         </div>
 
                         <div class="col-12">
@@ -469,8 +500,55 @@
         if (gradeInput && grade) gradeInput.value = grade;
     }
 
+    // تصفية قائمة الدورات المرتبطة (المتطلب الأساسي) لتطابق تصنيف الدورة المختار فقط
+    const PREREQ_COURSES_BY_CAT = JSON.parse('{{ prereq_courses_by_cat_json|default:"{}"|escapejs }}');
+
+    function filterCoursePrerequisitesByCategory() {
+        const modal = document.getElementById('addCourseModal');
+        if (!modal) return;
+        const catSelect = modal.querySelector('select[name="category"]');
+        const prereqSelect = modal.querySelector('select[name="prerequisite"]');
+        if (!catSelect || !prereqSelect) return;
+
+        const selectedCatId = String(catSelect.value || '');
+        const currentVal = String(prereqSelect.value || '');
+        const matchingCourses = PREREQ_COURSES_BY_CAT[selectedCatId] || [];
+
+        prereqSelect.innerHTML = '';
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = '-- بدون ربط بدورة سابقة (دورة مستقلة) --';
+        prereqSelect.appendChild(emptyOpt);
+
+        let stillValid = false;
+        matchingCourses.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.name;
+            if (currentVal && currentVal === String(c.id)) {
+                opt.selected = true;
+                stillValid = true;
+            }
+            prereqSelect.appendChild(opt);
+        });
+
+        if (!stillValid) {
+            prereqSelect.value = '';
+        }
+    }
+
     // Smooth auto-scroll for mobile devices when category or course is selected
     document.addEventListener('DOMContentLoaded', function() {
+        const addCourseModal = document.getElementById('addCourseModal');
+        if (addCourseModal) {
+            const catSelect = addCourseModal.querySelector('select[name="category"]');
+            if (catSelect) {
+                catSelect.addEventListener('change', filterCoursePrerequisitesByCategory);
+            }
+            addCourseModal.addEventListener('show.bs.modal', filterCoursePrerequisitesByCategory);
+            filterCoursePrerequisitesByCategory();
+        }
+
         if (window.innerWidth < 992) {
             const urlParams = new URLSearchParams(window.location.search);
             if (urlParams.has('course_id')) {

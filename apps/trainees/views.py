@@ -21,11 +21,11 @@ from apps.core.permissions import (
     is_admin_user, admin_access_required, admin_required,
     is_registrar_user, registrar_required,
     is_supervisor_user, is_instructor_user, get_user_instructor,
-    has_permission, check_institute_access
+    has_permission, check_perm, check_institute_access
 )
 from training.models import (
     Institute, Instructor, SessionSubjectInstructor,
-    Trainee, TraineeCategory, CourseCategory, Course, Subject,
+    Trainee, TraineeCategory, TraineeRelative, CourseCategory, Course, Subject,
     CourseSession, CourseEnrollment, TraineeSubjectGrade, DisciplineInfraction,
     CertificateSettings, MovementOrderSettings, SystemSettings, UserProfile, UserRole,
     has_trainee_passed_course,
@@ -50,12 +50,16 @@ def trainees_list_view(request):
         messages.warning(request, 'حسابك مخصص لمعلم / هيئة التدريس، وصلاحياتك محصورة في صفحة رصد نتائج المواد المكلف بها فقط.')
         return redirect('training:results_center')
 
+    if not has_permission(request.user, 'trainees', 'view'):
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض سجل الدارسين.')
+        return redirect('training:home')
+
     category_filter = request.GET.get('category', '').strip()
     search_query = request.GET.get('q', '').strip()
 
     if request.method == 'POST' and 'add_trainee' in request.POST:
-        if not is_registrar_user(request.user) or not has_permission(request.user, 'trainees', 'add'):
-            messages.error(request, 'عفواً، إضافة دارس جديد محصورة بمسجل البيانات أو من يملك صلاحية الإضافة.')
+        if not has_permission(request.user, 'trainees', 'add'):
+            messages.error(request, 'عفواً، حسابك لا يملك صلاحية إضافة دارس جديد.')
             return redirect('training:trainees_list')
 
         form = TraineeForm(request.POST)
@@ -135,7 +139,7 @@ def trainees_list_view(request):
     return render(request, 'training/trainees_list.html', context)
 
 
-@registrar_required
+@check_perm('trainees', 'edit')
 def trainee_edit_view(request, military_number):
     """تعديل بيانات الدارس"""
     trainee = get_object_or_404(Trainee, military_number=military_number)
@@ -172,7 +176,7 @@ def trainee_edit_view(request, military_number):
     })
 
 
-@registrar_required
+@check_perm('trainees', 'delete')
 def trainee_delete_view(request, military_number):
     """حذف دارس مع الحماية الصارمة من حذف الدارسين المسجلين بدورات أو شهادات"""
     trainee = get_object_or_404(Trainee, military_number=military_number)
@@ -222,6 +226,11 @@ def trainee_delete_view(request, military_number):
 @login_required
 def trainee_transcript_view(request, military_number):
     """السجل الأكاديمي التاريخي لدارس محدد معزولاً بحسب المعهد الحالي مع دعم الاسترجاع كـ JSON"""
+    if not (has_permission(request.user, 'trainees', 'view') or has_permission(request.user, 'trainees', 'export')):
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('format') == 'json':
+            return JsonResponse({'success': False, 'message': 'عفواً، حسابك لا يملك صلاحية استعراض السجل الأكاديمي للدارس.'}, status=403)
+        messages.error(request, 'عفواً، حسابك لا يملك صلاحية استعراض السجل الأكاديمي للدارس.')
+        return redirect('training:home')
     trainee = get_object_or_404(Trainee, military_number=military_number)
     enrollments = trainee.enrollments.filter(is_dropped=False)
     if request.institute:
@@ -280,6 +289,130 @@ def trainee_transcript_view(request, military_number):
     return render(request, 'training/trainee_transcript.html', {
         'trainee': trainee,
         'enrollments': enrollments,
+    })
+
+
+@login_required
+def trainee_quick_add_api(request):
+    """إضافة دارس جديد في النظام وربطه بقاعدة البيانات الفعلية للدارسين عبر AJAX"""
+    if not (
+        has_permission(request.user, 'trainees', 'add') or
+        has_permission(request.user, 'sessions', 'add') or
+        has_permission(request.user, 'sessions', 'edit') or
+        has_permission(request.user, 'sessions', 'enroll') or
+        has_permission(request.user, 'placement_exams', 'add') or
+        has_permission(request.user, 'placement_exams', 'edit')
+    ):
+        return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية تسجيل دارس جديد.'}, status=403)
+
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'طريقة الطلب غير مدعومة.'}, status=405)
+
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        data = request.POST
+
+    mil = str(data.get('military_number', '')).strip()
+    name = str(data.get('name') or data.get('full_name') or '').strip()
+    category = str(data.get('category', 'officer')).strip() or 'officer'
+    rank = str(data.get('rank', '')).strip()
+    profession = str(data.get('profession', '')).strip()
+    staff_status = str(data.get('staff_status', '')).strip()
+    force = str(data.get('force', '')).strip()
+    unit = str(data.get('unit', '')).strip()
+    batch_val = data.get('batch')
+    phone = str(data.get('phone', '')).strip()
+    residence_state = str(data.get('residence_state', '')).strip()
+    residence_city = str(data.get('residence_city', '')).strip()
+    residence_neighborhood = str(data.get('residence_neighborhood', '')).strip()
+    residence_block = str(data.get('residence_block', '')).strip()
+    residence_house_number = str(data.get('residence_house_number', '')).strip()
+
+    if not mil or not name:
+        return JsonResponse({'success': False, 'error': 'الرقم العسكري واسم الدارس مطلوبان.'}, status=400)
+
+    if not mil.isdigit():
+        return JsonResponse({'success': False, 'error': 'النمرة العسكرية يجب أن تتكون من أرقام فقط.'}, status=400)
+
+    if Trainee.objects.filter(military_number=mil).exists():
+        return JsonResponse({'success': False, 'error': f'النمرة "{mil}" مسجلة مسبقاً لدارس آخر في النظام!'}, status=400)
+
+    if Instructor.objects.filter(military_number=mil).exists():
+        return JsonResponse({'success': False, 'error': f'النمرة العسكرية "{mil}" مسجلة مسبقاً كمعلم في هيئة التدريس! لا يجوز تكرار النمرة بين الدارسين والمعلمين.'}, status=400)
+
+    try:
+        batch_num = int(batch_val) if batch_val not in [None, '', 'null'] else None
+    except (ValueError, TypeError):
+        batch_num = None
+
+    STAFF_QUALIFIED_RANKS = ['رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول']
+    if category != 'officer' or rank not in STAFF_QUALIFIED_RANKS:
+        staff_status = ''
+
+    institute = getattr(request, 'institute', None) or Institute.objects.first()
+
+    trainee = Trainee.objects.create(
+        military_number=mil,
+        name=name,
+        category=category,
+        batch=batch_num,
+        phone=phone,
+        force=force,
+        unit=unit,
+        profession=profession,
+        staff_status=staff_status,
+        residence_state=residence_state,
+        residence_city=residence_city,
+        residence_neighborhood=residence_neighborhood,
+        residence_block=residence_block,
+        residence_house_number=residence_house_number,
+        institute=institute,
+    )
+
+    relatives_data = data.get('relatives', [])
+    if isinstance(relatives_data, list):
+        for i, rel in enumerate(relatives_data[:4], start=1):
+            if isinstance(rel, dict):
+                r_name = str(rel.get('name', '')).strip()
+                r_kinship = str(rel.get('kinship', '')).strip()
+                r_phone = str(rel.get('phone', '')).strip()
+                r_address = str(rel.get('address', '')).strip()
+                if any([r_name, r_kinship, r_phone, r_address]):
+                    TraineeRelative.objects.create(
+                        trainee=trainee,
+                        order=i,
+                        name=r_name,
+                        kinship=r_kinship,
+                        phone=r_phone,
+                        address=r_address
+                    )
+
+    log_activity(
+        request=request,
+        action_type=ActivityAction.CREATE,
+        action_category=ActivityCategory.TRAINEES,
+        description=f"إضافة دارس جديد: {trainee.name} (نمرة: {mil})",
+        target_model="Trainee",
+        target_id=mil
+    )
+
+    return JsonResponse({
+        'success': True,
+        'message': f'تم حفظ بيانات الدارس "{trainee.name}" بنجاح.',
+        'trainee': {
+            'military_number': trainee.military_number,
+            'name': trainee.name,
+            'category': trainee.category,
+            'category_display': trainee.get_category_display(),
+            'rank': rank,
+            'force': trainee.force,
+            'unit': trainee.unit,
+            'profession': trainee.profession,
+            'staff_status': trainee.staff_status,
+            'batch': trainee.batch,
+            'phone': trainee.phone,
+        }
     })
 
 
