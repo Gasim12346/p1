@@ -12,11 +12,13 @@ from apps.core.forms import (
     UserCreateForm,
     UserEditForm,
     AdminLoginForm,
+    ForcePasswordChangeForm,
 )
 
 from apps.trainees.forms import (
     OFFICER_RANKS,
     NCO_RANKS,
+    SOLDIER_RANKS,
     CIVILIAN_TITLES,
     TraineeForm,
 )
@@ -39,6 +41,7 @@ __all__ = [
     'validate_and_clean_email',
     'OFFICER_RANKS',
     'NCO_RANKS',
+    'SOLDIER_RANKS',
     'CIVILIAN_TITLES',
     'MILITARY_RANK_CHOICES',
     'MILITARY_UNIT_CHOICES',
@@ -55,4 +58,5 @@ __all__ = [
     'UserCreateForm',
     'UserEditForm',
     'AdminLoginForm',
+    'ForcePasswordChangeForm',
 ]

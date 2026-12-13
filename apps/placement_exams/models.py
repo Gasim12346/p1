@@ -11,9 +11,19 @@ from apps.trainees.models import Trainee
 from apps.academic.models import Instructor
 
 
+ALLOWED_SIGNAL_EXTENSIONS = ('.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif')
+
+
 def validate_placement_signal_file(file_obj):
-    """التحقق الأمني الصارم من ملفات الإشارات والمكاتبات الرسمية المرفوعة (PDF أو صور مسح ضوئي بحجم أقصى 10 ميجابايت)"""
-    return validate_secure_file(file_obj, max_mb=10, allowed_extensions=ALLOWED_DOCUMENT_EXTENSIONS)
+    """التحقق الأمني الصارم من ملفات الإشارات والمكاتبات الرسمية المرفوعة (PDF أو صور بحجم أقصى 10 ميجابايت)"""
+    return validate_secure_file(file_obj, max_mb=10, allowed_extensions=ALLOWED_SIGNAL_EXTENSIONS)
+
+
+class PlacementExamSubject(models.TextChoices):
+    """المواد الامتحانية المتاحة في امتحانات تحديد المستوى"""
+    COMPUTER = 'حاسوب', 'حاسوب'
+    NETWORKS = 'شبكات', 'شبكات'
+    SECURITY = 'أمن', 'أمن'
 
 
 class PlacementExamStatus(models.TextChoices):
@@ -34,6 +44,7 @@ class CandidateClassification(models.TextChoices):
     """تصنيف فئات الممتحنين في الطلب"""
     OFFICERS = 'officers', 'ضباط'
     NCOS = 'ncos', 'ضباط صف'
+    SOLDIERS = 'soldiers', 'جنود'
     CIVILIANS = 'civilians', 'مدنيين'
     MIXED = 'mixed', 'مشترك'
 
@@ -143,9 +154,9 @@ class PlacementExamOrder(models.Model):
     )
     subject_name = models.CharField(
         max_length=100,
-        default='حاسوب',
+        default=PlacementExamSubject.COMPUTER,
         verbose_name='المادة الامتحانية',
-        help_text='افتراضياً حاسوب وفق المعيار السوداني المعتمد'
+        help_text='المادة المختارة لامتحان تحديد المستوى (حاسوب، شبكات، أمن أو أي مادة مضافة)'
     )
     assessment_type = models.CharField(
         max_length=30,
@@ -585,8 +596,13 @@ class PlacementExamCandidate(models.Model):
             return
 
         # 3. حالة الامتحان العادي المرصود
-        if self.theory_score is None and self.practical_score is None:
-            # لم يتم رصد أي درجات بعد
+        is_theory_only = bool(self.order and self.order.assessment_type == AssessmentType.THEORY_ONLY)
+        if (
+            (self.theory_score is None and self.practical_score is None) or
+            (is_theory_only and self.theory_score is None) or
+            (not is_theory_only and (self.theory_score is None or self.practical_score is None))
+        ):
+            # لم يكتمل رصد الدرجات المطلوبة بعد (أو مسودة جزئية لإحدى الدرجتين)
             self.total_score = None
             self.percentage = None
             self.grade_label = ''
@@ -595,7 +611,7 @@ class PlacementExamCandidate(models.Model):
             return
 
         t = self.theory_score or Decimal('0.0')
-        p = self.practical_score or Decimal('0.0')
+        p = Decimal('0.0') if is_theory_only else (self.practical_score or Decimal('0.0'))
         self.total_score = t + p
         max_total = self.order.total_max_score if self.order and self.order.total_max_score > 0 else Decimal('100.0')
         raw_pct = (self.total_score / max_total) * Decimal('100.0')

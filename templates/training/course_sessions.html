@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}الدورة التي يتم دراستها | نظام تسجيل واستخراج النتائج{% endblock %}
+{% block title %}انعقاد الدورات | نظام تسجيل واستخراج النتائج{% endblock %}
 
 {% block content %}
 <!-- Page Header -->
@@ -9,12 +9,12 @@
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-1">
                 <li class="breadcrumb-item"><a href="{% url 'training:home' %}" class="text-decoration-none">الرئيسية</a></li>
-                <li class="breadcrumb-item active" aria-current="page">الدورة التي يتم دراستها</li>
+                <li class="breadcrumb-item active" aria-current="page">انعقاد الدورات</li>
             </ol>
         </nav>
         <h2 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
             <i class="bi bi-diagram-3-fill text-success"></i>
-            الدورة التي يتم دراستها
+            انعقاد الدورات
         </h2>
     </div>
 
@@ -105,7 +105,7 @@
                             <div class="fw-bold text-primary fs-6 font-monospace">
                                 الدفعة {{ session.session_code }}
                             </div>
-                            <span class="badge {% if session.target_category == 'officer' %}bg-primary-subtle text-primary border border-primary-subtle{% elif session.target_category == 'nco' %}bg-warning-subtle text-dark border border-warning-subtle{% elif session.target_category == 'joint' %}bg-dark-subtle text-dark border border-dark-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} rounded-pill px-2 py-0 mt-1" style="font-size: 0.72rem;">
+                            <span class="badge {% if session.target_category == 'officer' %}bg-primary-subtle text-primary border border-primary-subtle{% elif session.target_category == 'nco' %}bg-warning-subtle text-dark border border-warning-subtle{% elif session.target_category == 'soldier' %}bg-success-subtle text-success border border-success-subtle{% elif session.target_category == 'joint' %}bg-dark-subtle text-dark border border-dark-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} rounded-pill px-2 py-0 mt-1" style="font-size: 0.72rem;">
                                 {{ session.get_target_category_display }}
                             </span>
                         </td>
@@ -115,7 +115,7 @@
                             <div class="small text-muted">
                                 <div><i class="bi bi-calendar-event me-1 text-success"></i> من: <strong class="text-dark">{{ session.start_date|date:"Y-m-d" }}</strong></div>
                                 <div><i class="bi bi-calendar-check me-1 text-danger"></i> إلى: <strong class="text-dark">{{ session.end_date|date:"Y-m-d" }}</strong></div>
-                                {% if session.movement_order_date %}
+                                {% if session.target_category != 'civilian' and session.movement_order_date %}
                                     <div class="mt-1 pt-1 border-top"><i class="bi bi-file-earmark-check me-1 text-primary"></i> أمر التحرك: <strong class="text-danger">{{ session.movement_order_date|date:"Y-m-d" }}</strong>
                                         {% if session.movement_order_file %}
                                             <a href="{{ session.movement_order_file.url }}" target="_blank" class="badge bg-light text-primary border ms-1" title="عرض مستند أمر التحرك">
@@ -205,7 +205,7 @@
     let currentSessionCat = 'all';
 
     function applySessionFilters() {
-        const query = (document.getElementById('sessionSearchInput')?.value || '').toLowerCase().trim();
+        const query = (document.getElementById('sessionSearchInput')?.value || '').trim();
         const yearFilter = (document.getElementById('sessionYearFilter')?.value || 'all').trim();
         const rows = document.querySelectorAll('.session-row');
         let visibleCount = 0;
@@ -213,10 +213,10 @@
         rows.forEach(row => {
             const rowCat = (row.getAttribute('data-category') || '').trim();
             const rowYear = (row.getAttribute('data-year') || '').trim();
-            const searchData = (row.getAttribute('data-search') || '').toLowerCase();
+            const searchData = row.getAttribute('data-search') || '';
 
             const matchesCat = (currentSessionCat === 'all' || rowCat === currentSessionCat);
-            const matchesSearch = (!query || searchData.includes(query));
+            const matchesSearch = window.SmartSearch ? window.SmartSearch.matches(searchData, query) : (!query || searchData.toLowerCase().includes(query.toLowerCase()));
             const matchesYear = (yearFilter === 'all' || rowYear === yearFilter);
 
             if (matchesCat && matchesSearch && matchesYear) {

@@ -7,12 +7,14 @@
 """
 
 import json
+import os
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, date
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST, require_http_methods
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q, Max
@@ -27,10 +29,12 @@ from .models import (
     PlacementExamOrder,
     PlacementExamCandidate,
     PlacementExamStatus,
+    PlacementExamSubject,
     AssessmentType,
     CandidateClassification,
     AttendanceStatus,
     CandidateActionType,
+    validate_placement_signal_file,
 )
 
 
@@ -141,10 +145,10 @@ def get_sample_placement_exams():
     return sample_exams
 
 
-def get_candidate_previous_result(military_number, current_order=None, receipt_date=None):
+def get_candidate_previous_result(military_number, current_order=None, receipt_date=None, subject_name=None):
     """
     البحث التلقائي في الطلبات والامتحانات السابقة للممتحن:
-    إن وُجدت نتيجة سابقة معتمدة ولم تتجاوز فترة صلاحيتها (180 يوماً / 6 أشهر من تاريخ استلام الطلب)،
+    إن وُجدت نتيجة سابقة معتمدة لنفس المادة ولم تتجاوز فترة صلاحيتها (180 يوماً / 6 أشهر من تاريخ استلام الطلب)،
     يتم إرجاع بياناتها لنقلها لصفحة رصد الدرجات والنتيجة مع إمكانية تعديلها بعد تأكيد الانعقاد.
     """
     if not military_number:
@@ -164,6 +168,8 @@ def get_candidate_previous_result(military_number, current_order=None, receipt_d
         }
 
     mil_str = str(military_number).strip()
+    target_subject = (subject_name or (current_order.subject_name if current_order else None) or '').strip()
+
     qs = PlacementExamCandidate.objects.filter(
         military_number_snapshot=mil_str,
         order__status=PlacementExamStatus.APPROVED,
@@ -177,6 +183,10 @@ def get_candidate_previous_result(military_number, current_order=None, receipt_d
         is_graded=True,
         total_score__isnull=False
     )
+    if target_subject:
+        qs = qs.filter(order__subject_name=target_subject)
+        trainee_qs = trainee_qs.filter(order__subject_name=target_subject)
+
     # دمج نتائج البحثين لضمان العثور على جميع النتائج السابقة
     qs = (qs | trainee_qs).distinct()
     
@@ -266,6 +276,7 @@ def _order_to_dict(order):
     candidates_list = []
     for c in order.candidates.all():
         candidates_list.append({
+            'candidate_id': c.id,
             'military_number': c.military_number_snapshot,
             'name': c.name_snapshot,
             'rank': c.rank_snapshot,
@@ -286,6 +297,16 @@ def _order_to_dict(order):
         PlacementExamStatus.PENDING_APPROVAL: 'badge-status-pending-approval',
         PlacementExamStatus.APPROVED: 'badge-status-approved',
     }
+
+    signal_file_url = ''
+    signal_file_name = ''
+    if order.official_signal_file:
+        try:
+            signal_file_url = order.official_signal_file.url
+            signal_file_name = os.path.basename(order.official_signal_file.name)
+        except Exception:
+            signal_file_url = ''
+            signal_file_name = ''
 
     return {
         'id': str(order.id),
@@ -319,6 +340,8 @@ def _order_to_dict(order):
         'status_badge_class': status_badge_map.get(order.status, 'badge-status-in-progress'),
         'is_confirmed': order.is_confirmed,
         'official_request_image': bool(order.official_signal_file),
+        'official_request_image_url': signal_file_url,
+        'official_request_image_name': signal_file_name,
         'trainees_count': order.candidates.count(),
         'subjects_count': 1,
         'subjects': [{
@@ -389,6 +412,8 @@ def placement_exams_list_view(request):
             return 'ملازم'
         elif cat == 'nco':
             return 'رقيب'
+        elif cat == 'soldier':
+            return 'جندي'
         elif cat == 'civilian':
             return 'موظف'
         return 'ملازم'
@@ -431,10 +456,23 @@ def placement_exams_list_view(request):
             seen_mils.add(mil)
             registered_instructors.append(inst)
 
+    default_subjects = list(PlacementExamSubject.values)
+    db_subjects = list(
+        PlacementExamOrder.objects.exclude(subject_name='')
+        .values_list('subject_name', flat=True)
+        .distinct()
+    )
+    available_subjects = []
+    for subj in default_subjects + db_subjects:
+        clean_subj = (subj or '').strip()
+        if clean_subj and clean_subj not in available_subjects:
+            available_subjects.append(clean_subj)
+
     return render(request, 'training/placement_exams_list.html', {
         'exams': exams,
         'total_exams': len(exams),
         'available_statuses': available_statuses,
+        'available_subjects': available_subjects,
         'host_entities': host_entities,
         'supervisors': supervisors,
         'exam_dates': exam_dates,
@@ -484,7 +522,13 @@ def placement_results_entry_view(request, exam_id):
                 messages.error(request, 'إجراء محظور: حسابك لا يملك صلاحية رصد درجات امتحانات تحديد المستوى.')
                 return redirect('training:placement_results_entry', exam_id=exam_id)
 
-        if order and order.status == PlacementExamStatus.APPROVED:
+        if not order:
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                return JsonResponse({'success': False, 'error': 'لم يتم العثور على أمر الامتحان المطلوب في قاعدة البيانات.'}, status=404)
+            messages.error(request, 'لم يتم العثور على أمر الامتحان المطلوب في قاعدة البيانات.')
+            return redirect('training:placement_exams_list')
+
+        if order.status == PlacementExamStatus.APPROVED:
             if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
                 return JsonResponse({'success': False, 'error': 'إجراء محظور: نتائج هذا الامتحان معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد الدرجات.'}, status=403)
             messages.error(request, 'إجراء محظور: نتائج هذا الامتحان معتمدة ومقفلة نهائياً، ولا يمكن تعديل أو رصد الدرجات.')
@@ -498,38 +542,78 @@ def placement_results_entry_view(request, exam_id):
                 grades_list = []
 
         validation_errors = []
-        theory_max = Decimal(str(order.theory_max_score)) if order else Decimal('50.0')
-        practical_max = Decimal(str(order.practical_max_score)) if order else Decimal('50.0')
-        total_max = Decimal(str(order.total_max_score)) if order else Decimal('100.0')
+        theory_max = Decimal(str(order.theory_max_score))
+        practical_max = Decimal(str(order.practical_max_score))
+        total_max = Decimal(str(order.total_max_score))
 
-        if grades_list and order:
-            with transaction.atomic():
+        with transaction.atomic():
+            if grades_list:
                 for g in grades_list:
                     mil = str(g.get('military_number', '')).strip()
-                    cand = order.candidates.filter(military_number_snapshot=mil).first()
+                    cand = None
+                    cand_id = g.get('candidate_id')
+                    if cand_id and str(cand_id).isdigit():
+                        cand = order.candidates.filter(id=int(cand_id)).first()
+                    if not cand and mil:
+                        cand = order.candidates.filter(military_number_snapshot=mil).first()
+                    if not cand and mil:
+                        cand = order.candidates.filter(trainee__military_number=mil).first()
                     if not cand:
                         continue
 
-                    att_status = g.get('attendance_status', 'present')
+                    raw_att = str(g.get('attendance_status') or AttendanceStatus.PRESENT).strip().lower()
+                    att_status = AttendanceStatus.ABSENT if raw_att == AttendanceStatus.ABSENT else AttendanceStatus.PRESENT
                     cand.attendance_status = att_status
-                    cand.notes = g.get('notes', '') or ''
-                    action_type = g.get('action', CandidateActionType.EXAM)
+                    cand.notes = (g.get('notes', '') or '')[:255]
+
+                    raw_action = str(g.get('action_type') or g.get('action') or CandidateActionType.EXAM).strip().lower()
+                    action_type = CandidateActionType.RETAIN if raw_action == CandidateActionType.RETAIN else CandidateActionType.EXAM
                     cand.action_type = action_type
+
+                    is_transferred = bool(g.get('is_transferred')) and (action_type == CandidateActionType.RETAIN)
+                    cand.is_transferred = is_transferred
 
                     raw_theory = g.get('theory')
                     raw_practical = g.get('practical')
                     raw_total = g.get('total')
 
-                    if att_status == 'absent':
-                        if action_type == 'retain' and g.get('is_transferred'):
-                            pass
-                        else:
-                            cand.theory_score = None
-                            cand.practical_score = None
-                            cand.total_score = None
-                            cand.is_graded = False
+                    if att_status == AttendanceStatus.ABSENT:
+                        if is_transferred:
                             cand.save()
                             continue
+                        cand.theory_score = None
+                        cand.practical_score = None
+                        cand.total_score = None
+                        cand.percentage = None
+                        cand.grade_label = ''
+                        cand.is_passed = False
+                        cand.is_graded = False
+                        cand.save()
+                        continue
+
+                    if is_transferred:
+                        if cand.transferred_original_score is None:
+                            prev_info = get_candidate_previous_result(
+                                cand.military_number_snapshot,
+                                current_order=order,
+                                receipt_date=order.receipt_date,
+                                subject_name=order.subject_name,
+                            )
+                            if prev_info.get('status') == 'valid' and prev_info.get('total') is not None:
+                                cand.transferred_original_score = Decimal(str(prev_info['total']))
+                                if prev_info.get('theory') is not None:
+                                    cand.theory_score = Decimal(str(prev_info['theory']))
+                                if prev_info.get('practical') is not None:
+                                    cand.practical_score = Decimal(str(prev_info['practical']))
+                                if prev_info.get('date'):
+                                    try:
+                                        cand.transferred_original_date = datetime.strptime(prev_info['date'], '%Y-%m-%d').date()
+                                    except ValueError:
+                                        pass
+                                if prev_info.get('candidate_id'):
+                                    cand.transfer_source_candidate_id = prev_info['candidate_id']
+                        cand.save()
+                        continue
 
                     t_val = None
                     p_val = None
@@ -544,7 +628,7 @@ def placement_results_entry_view(request, exam_id):
                         except (ValueError, InvalidOperation):
                             validation_errors.append(f'درجة النظري للممتحن ({cand.name_snapshot}) غير صالحة.')
 
-                    if raw_practical not in [None, '', '-']:
+                    if order.assessment_type != AssessmentType.THEORY_ONLY and raw_practical not in [None, '', '-']:
                         try:
                             p_val = Decimal(str(raw_practical))
                             if p_val <= Decimal('0.0'):
@@ -559,11 +643,13 @@ def placement_results_entry_view(request, exam_id):
 
                     cand.theory_score = t_val
                     cand.practical_score = p_val
-                    if t_val is not None and p_val is not None:
-                        cand.total_score = t_val + p_val
-                    elif t_val is not None and order.assessment_type == AssessmentType.THEORY_ONLY:
-                        cand.total_score = t_val
-                    elif raw_total not in [None, '', '-']:
+                    cand.total_score = None
+                    cand.percentage = None
+                    cand.grade_label = ''
+                    cand.is_passed = False
+                    cand.is_graded = False
+
+                    if raw_total not in [None, '', '-'] and t_val is None and p_val is None:
                         try:
                             tot_val = Decimal(str(raw_total))
                             if tot_val <= Decimal('0.0'):
@@ -575,36 +661,37 @@ def placement_results_entry_view(request, exam_id):
                         except (ValueError, InvalidOperation):
                             pass
 
-                    if cand.total_score is not None:
-                        cand.is_graded = True
-                        cand.percentage = round((cand.total_score / total_max) * Decimal('100.0'), 1)
-                        cand.is_passed = (cand.percentage >= Decimal('50.0'))
-                        if cand.percentage >= 85:
-                            cand.grade_label = 'ممتاز'
-                        elif cand.percentage >= 75:
-                            cand.grade_label = 'جيد جداً'
-                        elif cand.percentage >= 65:
-                            cand.grade_label = 'جيد'
-                        elif cand.percentage >= 50:
-                            cand.grade_label = 'مقبول'
-                        else:
-                            cand.grade_label = 'راسب'
+                    if validation_errors:
+                        break
 
                     cand.save()
 
-                if validation_errors:
+            if validation_errors:
+                transaction.set_rollback(True)
+                if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
+                    return JsonResponse({'success': False, 'errors': validation_errors, 'error': validation_errors[0]}, status=400)
+                for err in validation_errors[:5]:
+                    messages.error(request, err)
+                return redirect('training:placement_results_entry', exam_id=exam_id)
+
+            if is_approval or action == 'approve':
+                incomplete_names = [
+                    c.name_snapshot for c in order.candidates.all()
+                    if not c.is_graded
+                ]
+                if incomplete_names:
+                    transaction.set_rollback(True)
+                    err_msg = f"لا يمكن اعتماد النتائج لوجود ممتحنين غير مكتملي الرصد: {'، '.join(incomplete_names[:4])}"
                     if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
-                        return JsonResponse({'success': False, 'errors': validation_errors}, status=400)
-                    for err in validation_errors[:5]:
-                        messages.error(request, err)
+                        return JsonResponse({'success': False, 'errors': [err_msg], 'error': err_msg}, status=400)
+                    messages.error(request, err_msg)
                     return redirect('training:placement_results_entry', exam_id=exam_id)
 
-                if is_approval or action == 'approve':
-                    order.status = PlacementExamStatus.APPROVED
-                    order.approved_at = timezone.now()
-                    if request.user.is_authenticated:
-                        order.approved_by = request.user
-                    order.save()
+                order.status = PlacementExamStatus.APPROVED
+                order.approved_at = timezone.now()
+                if request.user.is_authenticated:
+                    order.approved_by = request.user
+                order.save()
 
         if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.content_type == 'application/json':
             return JsonResponse({'success': True, 'action': action, 'status': order.status if order else 'in_progress'})
@@ -669,25 +756,33 @@ def placement_results_entry_view(request, exam_id):
         prev_res = get_candidate_previous_result(
             mil,
             current_order=order,
-            receipt_date=selected_exam.get('receipt_date')
+            receipt_date=selected_exam.get('receipt_date'),
+            subject_name=selected_exam.get('subject')
         )
 
         c_theory = t.get('theory_score')
         c_practical = t.get('practical_score')
         c_total = t.get('total_score')
+        att_status = t.get('attendance_status', 'unrecorded')
         action = t.get('action', 'exam')
         is_graded = bool(c_total is not None)
+        has_saved_draft = (
+            att_status in ('present', 'absent') or
+            c_theory is not None or
+            c_practical is not None or
+            c_total is not None
+        )
 
-        if (c_total is None or t.get('is_transferred')) and prev_res['status'] == 'valid':
-            # نقل النتيجة السابقة تلقائياً لصفحة الرصد مع إمكانية تعديلها بعد تأكيد الانعقاد
-            prev_theory = prev_res['theory']
-            prev_practical = prev_res['practical']
-            prev_total = prev_res['total']
-            action = 'retain'
-            c_theory = prev_theory
-            c_practical = prev_practical
-            c_total = prev_total
-            is_graded = True
+        if prev_res['status'] == 'valid':
+            if t.get('is_transferred') or (not has_saved_draft and action not in ('retake',)):
+                # نقل النتيجة السابقة تلقائياً لصفحة الرصد إذا لم يحفظ المستخدم اختياراً آخر بعد
+                action = 'retain'
+                c_theory = prev_res['theory']
+                c_practical = prev_res['practical']
+                c_total = prev_res['total']
+                is_graded = True
+            elif action == 'exam':
+                action = 'retake'
 
         percentage = None
         grade_label = None
@@ -712,12 +807,14 @@ def placement_results_entry_view(request, exam_id):
 
         all_trainees.append({
             'id': idx + 1,
+            'candidate_id': t.get('candidate_id'),
             'military_number': mil,
             'name': t.get('name', ''),
             'rank': rank,
             'unit': t.get('unit', ''),
             'force': t.get('force', ''),
             'category': category,
+            'attendance_status': att_status,
             'prev_status': prev_res['status'],
             'prev_status_label': prev_res['label'],
             'prev_status_badge': prev_res['badge'],
@@ -741,7 +838,7 @@ def placement_results_entry_view(request, exam_id):
     officers = [t for t in all_trainees if t['category'] == 'officer']
     ncos = [t for t in all_trainees if t['category'] == 'nco']
 
-    is_confirmed = bool(order.is_confirmed) if order else bool(selected_exam.get('is_confirmed'))
+    is_confirmed = bool(order.is_holding_confirmed) if order else bool(selected_exam.get('is_confirmed'))
     is_approved = (order.status == PlacementExamStatus.APPROVED) if order else (selected_exam.get('status') == 'approved')
     can_save_scores = is_confirmed and not is_approved and has_permission(request.user, 'placement_exams', 'grade')
     can_approve_scores = is_confirmed and not is_approved and has_permission(request.user, 'placement_exams', 'approve')
@@ -949,11 +1046,14 @@ def placement_results_sheet_view(request, exam_id):
 def placement_exam_save_api(request):
     """
     حفظ أو تحديث طلب امتحان تحديد المستوى في قاعدة البيانات الفعلية (PlacementExamOrder & PlacementExamCandidate)
-    مع ربط بيانات الممتحنين ببيانات الدارسين (Trainee) وفحص النتائج السابقة تلقائياً.
+    مع دعم حفظ صورة الإشارة الرسمية والمادة الامتحانية (حاسوب، شبكات، أمن) وفحص النتائج السابقة تلقائياً.
     """
-    try:
-        data = json.loads(request.body.decode('utf-8'))
-    except Exception:
+    if request.content_type and 'application/json' in request.content_type:
+        try:
+            data = json.loads(request.body.decode('utf-8'))
+        except Exception:
+            data = {}
+    else:
         data = request.POST
 
     order_id = data.get('id') or data.get('db_id')
@@ -964,6 +1064,7 @@ def placement_exam_save_api(request):
     else:
         if not has_permission(request.user, 'placement_exams', 'add'):
             return JsonResponse({'success': False, 'error': 'عفواً، حسابك لا يملك صلاحية إنشاء طلبات امتحانات تحديد المستوى.'}, status=403)
+
     signal_number = (data.get('signal_number') or '').strip()
     source_entity = (data.get('source_entity') or '').strip()
     host_entity = (data.get('host_entity') or source_entity).strip()
@@ -973,12 +1074,41 @@ def placement_exam_save_api(request):
     classification = (data.get('classification') or 'officers').strip()
     receipt_date_str = (data.get('receipt_date') or '').strip()
     exam_date_str = (data.get('exam_date') or '').strip()
-    exam_time_str = (data.get('exam_time') or '09:00').strip()
+    exam_time_str = (data.get('exam_time') or '09:00').strip() or '09:00'
     supervisor_str = (data.get('supervisor') or data.get('supervising_teacher') or '').strip()
-    theory_max = Decimal(str(data.get('theory_max_grade') or '50.0'))
-    practical_max = Decimal(str(data.get('practical_max_grade') or '50.0'))
-    total_max = Decimal(str(data.get('total_max_grade') or '100.0'))
+    subject_name = (data.get('subject') or data.get('subject_name') or PlacementExamSubject.COMPUTER).strip()
+    assessment_type = (data.get('assessment_type') or AssessmentType.THEORY_AND_PRACTICAL).strip()
+
+    if not subject_name:
+        return JsonResponse({'success': False, 'error': 'مادة الامتحان مطلوبة.'}, status=400)
+    if len(subject_name) > 100:
+        return JsonResponse({'success': False, 'error': 'اسم مادة الامتحان طويل جداً (الحد الأقصى 100 حرف).'}, status=400)
+
+    if assessment_type not in AssessmentType.values:
+        assessment_type = AssessmentType.THEORY_AND_PRACTICAL
+
+    try:
+        theory_max = Decimal(str(data.get('theory_max_grade') if data.get('theory_max_grade') not in [None, ''] else '50.0'))
+        practical_max = Decimal(str(data.get('practical_max_grade') if data.get('practical_max_grade') not in [None, ''] else '50.0'))
+        total_max = Decimal(str(data.get('total_max_grade') if data.get('total_max_grade') not in [None, ''] else '100.0'))
+    except (ValueError, InvalidOperation):
+        return JsonResponse({'success': False, 'error': 'قيم توزيع الدرجات غير صالحة.'}, status=400)
+
     trainees_data = data.get('trainees') or []
+    if isinstance(trainees_data, str):
+        try:
+            trainees_data = json.loads(trainees_data)
+        except Exception:
+            return JsonResponse({'success': False, 'error': 'بيانات المشاركين المرسلة غير صالحة.'}, status=400)
+
+    uploaded_file = request.FILES.get('official_signal_file')
+    remove_signal_file = str(data.get('remove_official_signal_file', '')).strip().lower() in ('1', 'true', 'yes')
+    if uploaded_file:
+        try:
+            validate_placement_signal_file(uploaded_file)
+        except ValidationError as exc:
+            err_msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+            return JsonResponse({'success': False, 'error': err_msg}, status=400)
 
     if not signal_number:
         return JsonResponse({'success': False, 'error': 'رقم الإشارة أو المكاتبة الرسمية مطلوب.'}, status=400)
@@ -1007,109 +1137,145 @@ def placement_exam_save_api(request):
     institute = getattr(request, 'institute', None) or Institute.objects.first()
     year = exam_date.year
 
-    with transaction.atomic():
-        order = None
-        if order_id and str(order_id).isdigit():
-            order = PlacementExamOrder.objects.filter(id=int(order_id)).first()
+    try:
+        with transaction.atomic():
+            order = None
+            if order_id and str(order_id).isdigit():
+                order = PlacementExamOrder.objects.filter(id=int(order_id)).first()
 
-        if not order:
-            max_num = PlacementExamOrder.objects.filter(institute=institute, year=year).aggregate(Max('internal_order_number'))['internal_order_number__max'] or 0
-            internal_num = max_num + 1
-            order_code = f"{str(internal_num).zfill(3)}/{year}"
+            subject_changed = bool(order and order.subject_name != subject_name)
 
-            order = PlacementExamOrder(
-                institute=institute,
-                year=year,
-                internal_order_number=internal_num,
-                order_code=order_code,
-                created_by=request.user,
-            )
+            if not order:
+                max_num = PlacementExamOrder.objects.filter(institute=institute, year=year).aggregate(Max('internal_order_number'))['internal_order_number__max'] or 0
+                internal_num = max_num + 1
+                order_code = f"{str(internal_num).zfill(3)}/{year}"
 
-        order.signal_number = signal_number
-        order.source_entity = source_entity
-        order.host_entity = host_entity
-        order.destination_country = destination_country
-        order.purpose = purpose
-        order.sub_purpose = sub_purpose
-        order.classification = classification
-        order.receipt_date = receipt_date
-        order.exam_date = exam_date
-        order.exam_time = exam_time_str
-        order.theory_max_score = theory_max
-        order.practical_max_score = practical_max
-        order.total_max_score = total_max
-        order.supervisor_name_snapshot = supervisor_str
+                order = PlacementExamOrder(
+                    institute=institute,
+                    year=year,
+                    internal_order_number=internal_num,
+                    order_code=order_code,
+                    created_by=request.user,
+                )
 
-        if supervisor_str:
-            clean_name = supervisor_str.split('/')[-1].strip()
-            inst = Instructor.objects.filter(name__icontains=clean_name).first()
-            if inst:
-                order.supervisor = inst
+            order.signal_number = signal_number
+            order.source_entity = source_entity
+            order.host_entity = host_entity
+            order.destination_country = destination_country
+            order.purpose = purpose
+            order.sub_purpose = sub_purpose
+            order.classification = classification
+            order.receipt_date = receipt_date
+            order.exam_date = exam_date
+            order.exam_time = exam_time_str
+            order.subject_name = subject_name
+            order.assessment_type = assessment_type
+            order.theory_max_score = theory_max
+            order.practical_max_score = practical_max
+            order.total_max_score = total_max
+            order.supervisor_name_snapshot = supervisor_str
 
-        order.save()
+            if supervisor_str:
+                clean_name = supervisor_str.split('/')[-1].strip()
+                inst = Instructor.objects.filter(name__icontains=clean_name).first()
+                if inst:
+                    order.supervisor = inst
 
-        # ربط الممتحنين بالدارسين في النظام
-        current_mils = set()
-        for tr in trainees_data:
-            mil = str(tr.get('military_number', '')).strip()
-            name = (tr.get('name') or '').strip()
-            rank = (tr.get('rank') or '').strip()
-            force = (tr.get('force') or '').strip()
-            unit = (tr.get('unit') or '').strip()
-            if not mil:
-                continue
+            if uploaded_file:
+                if order.official_signal_file:
+                    order.official_signal_file.delete(save=False)
+                order.official_signal_file = uploaded_file
+            elif remove_signal_file and order.official_signal_file:
+                order.official_signal_file.delete(save=False)
+                order.official_signal_file = None
 
-            current_mils.add(mil)
+            order.save()
 
-            # ضمان وجود الدارس في جدول الدارسين (Trainee)
-            is_off = any(o in rank for o in ['ملازم', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق'])
-            trainee_cat = 'officer' if is_off else 'nco'
-            trainee, _ = Trainee.objects.get_or_create(
-                military_number=mil,
-                defaults={
-                    'name': name or f'دارس {mil}',
-                    'force': force,
-                    'unit': unit,
-                    'category': trainee_cat,
-                    'institute': institute,
-                }
-            )
+            # ربط الممتحنين بالدارسين في النظام
+            current_mils = set()
+            for tr in trainees_data:
+                mil = str(tr.get('military_number', '')).strip()
+                name = (tr.get('name') or '').strip()
+                rank = (tr.get('rank') or '').strip()
+                force = (tr.get('force') or '').strip()
+                unit = (tr.get('unit') or '').strip()
+                if not mil:
+                    continue
 
-            candidate, created = PlacementExamCandidate.objects.update_or_create(
-                order=order,
-                military_number_snapshot=mil,
-                defaults={
-                    'trainee': trainee,
-                    'name_snapshot': name or trainee.name,
-                    'rank_snapshot': rank or trainee.rank,
-                    'force_snapshot': force or trainee.force,
-                    'unit_snapshot': unit or trainee.unit,
-                }
-            )
+                current_mils.add(mil)
 
-            # البحث التلقائي ونقل النتيجة السابقة إن كانت صالحة (< 180 يوماً)
-            if candidate.total_score is None:
-                prev_info = get_candidate_previous_result(mil, current_order=order, receipt_date=receipt_date)
-                if prev_info['status'] == 'valid':
-                    candidate.is_transferred = True
-                    candidate.transferred_original_score = Decimal(str(prev_info['total']))
-                    if prev_info.get('date'):
-                        try:
-                            candidate.transferred_original_date = datetime.strptime(prev_info['date'], '%Y-%m-%d').date()
-                        except ValueError:
-                            pass
-                    if prev_info.get('candidate_id'):
-                        candidate.transfer_source_candidate_id = prev_info['candidate_id']
-                    if prev_info.get('theory') is not None:
-                        candidate.theory_score = Decimal(str(prev_info['theory']))
-                    if prev_info.get('practical') is not None:
-                        candidate.practical_score = Decimal(str(prev_info['practical']))
-                    candidate.total_score = Decimal(str(prev_info['total']))
-                    candidate.action_type = CandidateActionType.RETAIN
-                    candidate.is_graded = True
+                # ضمان وجود الدارس في جدول الدارسين (Trainee)
+                is_off = any(o in rank for o in ['ملازم', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق'])
+                trainee_cat = 'officer' if is_off else 'nco'
+                trainee, _ = Trainee.objects.get_or_create(
+                    military_number=mil,
+                    defaults={
+                        'name': name or f'دارس {mil}',
+                        'force': force,
+                        'unit': unit,
+                        'category': trainee_cat,
+                        'institute': institute,
+                    }
+                )
+
+                candidate, created = PlacementExamCandidate.objects.update_or_create(
+                    order=order,
+                    military_number_snapshot=mil,
+                    defaults={
+                        'trainee': trainee,
+                        'name_snapshot': name or trainee.name,
+                        'rank_snapshot': rank or trainee.rank,
+                        'force_snapshot': force or trainee.force,
+                        'unit_snapshot': unit or trainee.unit,
+                    }
+                )
+
+                if subject_changed and candidate.is_transferred and not order.is_holding_confirmed:
+                    candidate.is_transferred = False
+                    candidate.action_type = CandidateActionType.EXAM
+                    candidate.transfer_source_candidate = None
+                    candidate.transferred_original_date = None
+                    candidate.transferred_original_score = None
+                    candidate.theory_score = None
+                    candidate.practical_score = None
+                    candidate.total_score = None
+                    candidate.percentage = None
+                    candidate.grade_label = ''
+                    candidate.is_passed = False
+                    candidate.is_graded = False
                     candidate.save()
 
-        order.candidates.exclude(military_number_snapshot__in=current_mils).delete()
+                # البحث التلقائي ونقل النتيجة السابقة إن كانت صالحة (< 180 يوماً) لنفس المادة
+                if candidate.total_score is None:
+                    prev_info = get_candidate_previous_result(
+                        mil,
+                        current_order=order,
+                        receipt_date=receipt_date,
+                        subject_name=order.subject_name,
+                    )
+                    if prev_info['status'] == 'valid':
+                        candidate.is_transferred = True
+                        candidate.transferred_original_score = Decimal(str(prev_info['total']))
+                        if prev_info.get('date'):
+                            try:
+                                candidate.transferred_original_date = datetime.strptime(prev_info['date'], '%Y-%m-%d').date()
+                            except ValueError:
+                                pass
+                        if prev_info.get('candidate_id'):
+                            candidate.transfer_source_candidate_id = prev_info['candidate_id']
+                        if prev_info.get('theory') is not None:
+                            candidate.theory_score = Decimal(str(prev_info['theory']))
+                        if prev_info.get('practical') is not None:
+                            candidate.practical_score = Decimal(str(prev_info['practical']))
+                        candidate.total_score = Decimal(str(prev_info['total']))
+                        candidate.action_type = CandidateActionType.RETAIN
+                        candidate.is_graded = True
+                        candidate.save()
+
+            order.candidates.exclude(military_number_snapshot__in=current_mils).delete()
+    except ValidationError as exc:
+        err_msg = exc.messages[0] if getattr(exc, 'messages', None) else str(exc)
+        return JsonResponse({'success': False, 'error': err_msg}, status=400)
 
     return JsonResponse({
         'success': True,
@@ -1244,7 +1410,7 @@ def placement_trainee_quick_add_api(request):
         'trainee': {
             'military_number': str(trainee.military_number),
             'name': trainee.name,
-            'rank': rank or ('ملازم' if category == 'officer' else 'رقيب'),
+            'rank': rank or ('ملازم' if category == 'officer' else ('جندي' if category == 'soldier' else ('موظف مدني' if category == 'civilian' else 'رقيب'))),
             'force': trainee.force,
             'unit': trainee.unit,
             'category': trainee.category,
@@ -1269,6 +1435,7 @@ def placement_lookup_previous_api(request):
     mil = request.GET.get('military_number', '').strip() or request.POST.get('military_number', '').strip()
     order_id = request.GET.get('order_id', '').strip() or request.POST.get('order_id', '').strip()
     receipt_date = request.GET.get('receipt_date', '').strip()
+    subject_name = (request.GET.get('subject', '') or request.POST.get('subject', '')).strip() or None
     order = PlacementExamOrder.objects.filter(id=int(order_id)).first() if order_id.isdigit() else None
-    res = get_candidate_previous_result(mil, current_order=order, receipt_date=receipt_date)
+    res = get_candidate_previous_result(mil, current_order=order, receipt_date=receipt_date, subject_name=subject_name)
     return JsonResponse({'success': True, 'result': res})

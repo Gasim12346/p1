@@ -334,7 +334,7 @@
                 <div class="h-dept">{{ dept_name }}</div>
                 <div class="h-institute">{{ institute_name }}</div>
                 <div class="h-subject">
-                    نتيجة أمتحان تحديد مستوى <span class="sheet-subject-val">{{ exam.subject|default:"اللغة الإنجليزية العسكرية" }}</span>
+                    نتيجة أمتحان تحديد مستوى <span class="sheet-subject-val">{{ exam.subject|default:"حاسوب" }}</span>
                     {% if page.total_pages > 1 and page.page_number > 1 %}
                     <span class="small fw-normal">(تابع صفحة {{ page.page_number }})</span>
                     {% endif %}
@@ -583,7 +583,7 @@
                 const totalParticipants = trainees.length;
                 const totalPages = Math.ceil(totalParticipants / ROWS_PER_PAGE) || 1;
 
-                const subjectName = (foundExam && (foundExam.subject || foundExam.title)) || "{{ exam.subject|default:'اللغة الإنجليزية العسكرية' }}";
+                const subjectName = (foundExam && (foundExam.subject || foundExam.title)) || "{{ exam.subject|default:'حاسوب' }}";
                 const deptName = "{{ dept_name|default:'إدارة نظم المعلومات والإحصاء' }}";
                 const instName = "{{ institute_name|default:'معهد نظم المعلومات والإحصاء' }}";
                 const stationName = "{{ station_name|default:'الخرطوم' }}";

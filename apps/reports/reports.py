@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 from django.utils import timezone
 from django.db.models import Q, Count, Avg
+from apps.core.search_utils import build_smart_search_q
 
 try:
     import openpyxl
@@ -186,6 +187,11 @@ def get_report_data(params, institute=None):
     start_date_str = str(params.get('start_date') or '').strip()
     end_date_str = str(params.get('end_date') or '').strip()
 
+    # إذا كان التقرير امتحانات تحديد مستوى ولم يحدد المستخدم تواريخ صريحة، نعتمد كامل السجلات افتراضياً لضمان التزامن الفوري
+    has_explicit_dates = bool(start_date_str or end_date_str)
+    if report_type == 'placement_exams' and not has_explicit_dates and 'all_dates' not in params:
+        use_all_dates = True
+
     def_start, def_end = get_default_date_range()
 
     if use_all_dates:
@@ -256,7 +262,7 @@ def get_report_data(params, institute=None):
         filter_desc_items.append(f"الوحدة: {unit}")
 
     if trainee_category:
-        cat_map = {'officer': 'ضباط', 'nco': 'ضباط صف', 'civilian': 'مدنيين'}
+        cat_map = {'officer': 'ضباط', 'nco': 'ضباط صف', 'soldier': 'جنود', 'civilian': 'مدنيين'}
         filter_desc_items.append(f"تصنيف الدارس: {cat_map.get(trainee_category, trainee_category)}")
 
     if status and status != 'all':
@@ -325,10 +331,7 @@ def get_report_data(params, institute=None):
 
     if q:
         sessions_filter_qs = sessions_filter_qs.filter(
-            Q(course__name__icontains=q) |
-            Q(session_code__icontains=q) |
-            Q(course__category__name__icontains=q) |
-            Q(supervisor__name__icontains=q)
+            build_smart_search_q(q, ['course__name', 'course__course_number', 'session_code', 'course__category__name', 'supervisor__name'])
         )
 
     sessions_filter_qs = sessions_filter_qs.order_by('-start_date', 'course__name')
@@ -394,12 +397,15 @@ def get_report_data(params, institute=None):
 
         if q:
             qs = qs.filter(
-                Q(trainee__name__icontains=q) |
-                Q(trainee__military_number__icontains=q) |
-                Q(current_rank__icontains=q) |
-                Q(current_unit__icontains=q) |
-                Q(session__course__name__icontains=q) |
-                Q(session__session_code__icontains=q)
+                build_smart_search_q(q, [
+                    'trainee__name',
+                    'trainee__military_number',
+                    'current_rank',
+                    'current_unit',
+                    'session__course__name',
+                    'session__course__course_number',
+                    'session__session_code',
+                ])
             )
 
         qs = qs.order_by('-session__start_date', 'session__course__name', 'trainee__name')
@@ -412,6 +418,7 @@ def get_report_data(params, institute=None):
             'dropped': 0,
             'officers': 0,
             'nco': 0,
+            'soldiers': 0,
             'civilians': 0,
             'avg_percentage': 0.0,
         }
@@ -423,6 +430,8 @@ def get_report_data(params, institute=None):
                 stats['officers'] += 1
             elif en.trainee.category == TraineeCategory.NCO:
                 stats['nco'] += 1
+            elif en.trainee.category == TraineeCategory.SOLDIER:
+                stats['soldiers'] += 1
             else:
                 stats['civilians'] += 1
 
@@ -618,10 +627,13 @@ def get_report_data(params, institute=None):
 
         if q:
             qs = qs.filter(
-                Q(course__name__icontains=q) |
-                Q(session_code__icontains=q) |
-                Q(course__category__name__icontains=q) |
-                Q(supervisor__name__icontains=q)
+                build_smart_search_q(q, [
+                    'course__name',
+                    'course__course_number',
+                    'session_code',
+                    'course__category__name',
+                    'supervisor__name',
+                ])
             )
 
         qs = qs.order_by('-start_date', 'course__name')
@@ -762,6 +774,7 @@ def get_report_data(params, institute=None):
                     'total': 0,
                     'officers': 0,
                     'nco': 0,
+                    'soldiers': 0,
                     'civilians': 0,
                     'passed': 0,
                     'dropped': 0,
@@ -772,6 +785,8 @@ def get_report_data(params, institute=None):
                 item['officers'] += 1
             elif en.trainee.category == TraineeCategory.NCO:
                 item['nco'] += 1
+            elif en.trainee.category == TraineeCategory.SOLDIER:
+                item['soldiers'] += 1
             else:
                 item['civilians'] += 1
 
@@ -787,6 +802,7 @@ def get_report_data(params, institute=None):
             'total_trainees': sum(r['total'] for r in records),
             'total_officers': sum(r['officers'] for r in records),
             'total_nco': sum(r['nco'] for r in records),
+            'total_soldiers': sum(r['soldiers'] for r in records),
             'total_civilians': sum(r['civilians'] for r in records),
             'total_passed': sum(r['passed'] for r in records),
             'total_dropped': sum(r['dropped'] for r in records),
@@ -799,6 +815,7 @@ def get_report_data(params, institute=None):
             {'key': 'total', 'title': 'إجمالي المبتعثين', 'align': 'center', 'width': 15},
             {'key': 'officers', 'title': 'عدد الضباط', 'align': 'center', 'width': 13},
             {'key': 'nco', 'title': 'ضباط الصف', 'align': 'center', 'width': 13},
+            {'key': 'soldiers', 'title': 'الجنود', 'align': 'center', 'width': 12},
             {'key': 'civilians', 'title': 'المدنيين', 'align': 'center', 'width': 12},
             {'key': 'passed', 'title': 'الناجحين', 'align': 'center', 'width': 13},
             {'key': 'dropped', 'title': 'المقطوعين', 'align': 'center', 'width': 13},
@@ -854,11 +871,14 @@ def get_report_data(params, institute=None):
 
         if q:
             qs = qs.filter(
-                Q(trainee__name__icontains=q) |
-                Q(trainee__military_number__icontains=q) |
-                Q(current_unit__icontains=q) |
-                Q(drop_reason__icontains=q) |
-                Q(session__course__name__icontains=q)
+                build_smart_search_q(q, [
+                    'trainee__name',
+                    'trainee__military_number',
+                    'current_unit',
+                    'drop_reason',
+                    'session__course__name',
+                    'session__course__course_number',
+                ])
             )
 
         qs = qs.order_by('-dropped_at', '-id')
@@ -884,6 +904,7 @@ def get_report_data(params, institute=None):
             'total_dropped': len(records),
             'officers': sum(1 for r in records if r['category_label'] == 'ضابط'),
             'nco': sum(1 for r in records if r['category_label'] == 'ضابط صف'),
+            'soldiers': sum(1 for r in records if r['category_label'] in ('جنود', 'جندي')),
             'civilians': sum(1 for r in records if r['category_label'] == 'مدني'),
         }
 
@@ -985,11 +1006,13 @@ def get_report_data(params, institute=None):
             qs = qs.filter(pk=instructor_id)
         if q:
             qs = qs.filter(
-                Q(name__icontains=q) |
-                Q(military_number__icontains=q) |
-                Q(rank__icontains=q) |
-                Q(unit__icontains=q) |
-                Q(force__icontains=q)
+                build_smart_search_q(q, [
+                    'name',
+                    'military_number',
+                    'rank',
+                    'unit',
+                    'force',
+                ])
             )
 
         instructors = list(qs.order_by('name'))
@@ -1160,7 +1183,11 @@ def get_report_data(params, institute=None):
             placement_desc_items.append("الفترة: كامل السجلات (كل الأوقات)")
         else:
             if start_date and end_date:
-                placement_qs = placement_qs.filter(exam_date__range=(start_date, end_date))
+                placement_qs = placement_qs.filter(
+                    Q(exam_date__range=(start_date, end_date)) |
+                    Q(approved_at__date__range=(start_date, end_date)) |
+                    Q(receipt_date__range=(start_date, end_date))
+                )
             placement_desc_items.append(f"الفترة من: {start_date_val} إلى: {end_date_val}")
 
         # غرض الامتحان
@@ -1188,6 +1215,7 @@ def get_report_data(params, institute=None):
             class_map = {
                 CandidateClassification.OFFICERS: 'ضباط',
                 CandidateClassification.NCOS: 'ضباط صف',
+                CandidateClassification.SOLDIERS: 'جنود',
                 CandidateClassification.CIVILIANS: 'مدنيين',
                 CandidateClassification.MIXED: 'مشترك'
             }
@@ -1229,8 +1257,8 @@ def get_report_data(params, institute=None):
                 Q(host_entity__icontains=q) |
                 Q(purpose__icontains=q) |
                 Q(sub_purpose__icontains=q) |
-                Q(candidates__candidate_name__icontains=q) |
-                Q(candidates__military_number__icontains=q)
+                Q(candidates__name_snapshot__icontains=q) |
+                Q(candidates__military_number_snapshot__icontains=q)
             ).distinct()
             placement_desc_items.append(f"بحث نصي: \"{q}\"")
 
@@ -1317,6 +1345,8 @@ def get_report_data(params, institute=None):
             'overall_pass_rate': overall_pass_rate,
             'officers': sum(1 for o in orders if o.classification == CandidateClassification.OFFICERS),
             'ncos': sum(1 for o in orders if o.classification == CandidateClassification.NCOS),
+            'nco': sum(1 for o in orders if o.classification == CandidateClassification.NCOS),
+            'soldiers': sum(1 for o in orders if o.classification == CandidateClassification.SOLDIERS),
             'civilians': sum(1 for o in orders if o.classification == CandidateClassification.CIVILIANS),
             'mixed': sum(1 for o in orders if o.classification == CandidateClassification.MIXED),
         }

@@ -211,6 +211,10 @@ def movement_order_view(request, enrollment_id):
     if not (has_permission(request.user, 'movement_orders', 'view') or has_permission(request.user, 'movement_orders', 'issue') or (not is_customized_matrix and user_profile and user_profile.can_view)):
         raise PermissionDenied("إجراء محظور: حسابك لا يملك صلاحية استعراض أوامر التحرك في المنظومة.")
 
+    if enrollment.trainee and enrollment.trainee.category == TraineeCategory.CIVILIAN:
+        messages.warning(request, 'الطالب المدني لا ينتمي لوحدة أو قوة عسكرية ولا يحتاج إلى أمر تحرك.')
+        return redirect('training:course_session_manage', session_id=enrollment.session.id)
+
     # التحقق من شروط استخراج أمر التحرك (يصدر في حالتين: 1. بعد اعتماد الدورة واكتمالها، أو 2. أثناء الدورة عند قطع الدورة عن الدارس)
     if not enrollment.is_dropped:
         if not (is_admin_user(request.user) or is_supervisor_user(request.user) or is_registrar_user(request.user)):

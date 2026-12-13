@@ -351,7 +351,7 @@
                     <label class="form-label fw-bold text-dark small">
                         <i class="bi bi-journals text-primary me-1"></i> نوع التقرير المطلوب:
                     </label>
-                    <select name="report_type" class="form-select fw-bold border-primary shadow-sm" onchange="this.form.submit()">
+                    <select name="report_type" id="reportTypeSelect" class="form-select fw-bold border-primary shadow-sm" onchange="handleReportTypeChange(this)">
                         <option value="trainees" {% if report_data.report_type == 'trainees' %}selected{% endif %}>1. تقرير الدارسين والنتائج التفصيلي</option>
                         <option value="sessions" {% if report_data.report_type == 'sessions' %}selected{% endif %}>2. تقرير الدورات المنعقدة ونسب النجاح</option>
                         <option value="units_forces" {% if report_data.report_type == 'units_forces' %}selected{% endif %}>3. تقرير الوحدات والقوى العسكرية</option>
@@ -446,6 +446,7 @@
                         <option value="">-- كافة الفئات --</option>
                         <option value="officers" {% if current_filters.placement_target_cat == 'officers' %}selected{% endif %}>ضباط</option>
                         <option value="ncos" {% if current_filters.placement_target_cat == 'ncos' %}selected{% endif %}>ضباط صف</option>
+                        <option value="soldiers" {% if current_filters.placement_target_cat == 'soldiers' %}selected{% endif %}>جنود</option>
                         <option value="civilians" {% if current_filters.placement_target_cat == 'civilians' %}selected{% endif %}>مدنيين</option>
                         <option value="mixed" {% if current_filters.placement_target_cat == 'mixed' %}selected{% endif %}>مشترك</option>
                     </select>
@@ -502,7 +503,7 @@
                         <span>طباعة رسمية</span>
                     </a>
                     {% endif %}
-                    <a href="{% url 'training:reports_hub' %}?report_type=placement_exams" class="btn btn-outline-secondary btn-sm px-3" title="إعادة تعيين الفلاتر">
+                    <a href="{% url 'training:reports_hub' %}?report_type=placement_exams&all_dates=1" class="btn btn-outline-secondary btn-sm px-3" title="إعادة تعيين الفلاتر">
                         <i class="bi bi-arrow-counterclockwise"></i>
                         <span>إعادة تعيين</span>
                     </a>
@@ -694,9 +695,9 @@
             </div>
             <div class="col-6 col-md-4 col-xl-2">
                 <div class="kpi-stat-card border-secondary">
-                    <div class="kpi-title">ضباط / صف / مدني</div>
+                    <div class="kpi-title">ضباط / صف / جنود / مدني</div>
                     <div class="small fw-bold text-dark mt-1">
-                        {{ report_data.stats.officers }} ض / {{ report_data.stats.nco }} صف / {{ report_data.stats.civilians }} مد
+                        {{ report_data.stats.officers }} ض / {{ report_data.stats.nco }} صف / {{ report_data.stats.soldiers }} ج / {{ report_data.stats.civilians }} مد
                     </div>
                 </div>
             </div>
@@ -1423,13 +1424,15 @@
         }
 
         function filterOptions() {
-            const query = normalizeArabic(searchInput.value);
-            clearBtn.style.display = searchInput.value ? 'block' : 'none';
+            const rawQuery = searchInput.value;
+            clearBtn.style.display = rawQuery ? 'block' : 'none';
             let visibleCount = 0;
 
             menu.querySelectorAll('.searchable-select-item').forEach(item => {
-                const itemText = normalizeArabic(item.textContent);
-                if (!query || itemText.includes(query)) {
+                const matched = window.SmartSearch
+                    ? window.SmartSearch.matches(item.textContent, rawQuery)
+                    : (!normalizeArabic(rawQuery) || normalizeArabic(item.textContent).includes(normalizeArabic(rawQuery)));
+                if (matched) {
                     item.classList.remove('hidden');
                     visibleCount++;
                 } else {
@@ -1515,6 +1518,24 @@
         var m = String(date.getMonth() + 1).padStart(2, '0');
         var d = String(date.getDate()).padStart(2, '0');
         return y + '-' + m + '-' + d;
+    }
+
+    function handleReportTypeChange(selectEl) {
+        if (selectEl.value === 'placement_exams') {
+            var allDatesCheckbox = document.getElementById('id_all_dates');
+            var startInput = document.getElementById('id_start_date');
+            var endInput = document.getElementById('id_end_date');
+            if (allDatesCheckbox && !allDatesCheckbox.checked) {
+                allDatesCheckbox.checked = true;
+                if (startInput && endInput) {
+                    startInput.value = '';
+                    endInput.value = '';
+                    startInput.disabled = true;
+                    endInput.disabled = true;
+                }
+            }
+        }
+        selectEl.form.submit();
     }
 
     function setDatePreset(days) {

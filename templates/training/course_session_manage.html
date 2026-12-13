@@ -6,7 +6,7 @@
 <nav aria-label="breadcrumb">
     <ol class="breadcrumb mb-3">
         <li class="breadcrumb-item"><a href="{% url 'training:home' %}" class="text-decoration-none">الرئيسية</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'training:course_sessions' %}" class="text-decoration-none">الدورة التي تدرس</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'training:course_sessions' %}" class="text-decoration-none">انعقاد الدورات</a></li>
         <li class="breadcrumb-item active" aria-current="page">إدارة دارسي الدورة</li>
     </ol>
 </nav>
@@ -209,6 +209,9 @@
                     <button type="button" class="btn btn-sm btn-outline-warning text-dark rounded-pill px-3" id="btn-manage-nco" onclick="filterManageByCat('nco', this)">
                         ضباط صف
                     </button>
+                    <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" id="btn-manage-soldier" onclick="filterManageByCat('soldier', this)">
+                        جنود
+                    </button>
                     <button type="button" class="btn btn-sm btn-outline-purple rounded-pill px-3" style="color: #7e22ce; border-color: #7e22ce;" id="btn-manage-civilian" onclick="filterManageByCat('civilian', this)">
                         مدنيين
                     </button>
@@ -232,10 +235,12 @@
                         <th style="min-width: 160px;">الرتبة في الدورة</th>
                         <th style="min-width: 130px;">أركان الحرب</th>
                         <th style="min-width: 145px;">المهنة</th>
+                        {% if show_military_cols %}
                         <th style="min-width: 160px;">القوة في الدورة</th>
                         <th style="min-width: 190px;">الوحدة في الدورة</th>
                         <th style="min-width: 160px;">تاريخ أمر التحرك</th>
                         <th style="min-width: 220px;">صورة scan لأمر التحرك</th>
+                        {% endif %}
                         <th style="min-width: 140px; text-align: center;">إجراءات الدارس</th>
                     </tr>
                 </thead>
@@ -261,6 +266,8 @@
                                     <span class="badge badge-officer px-2 py-1 rounded-pill">ضباط</span>
                                 {% elif en.trainee.category == 'nco' %}
                                     <span class="badge badge-nco px-2 py-1 rounded-pill">ضباط صف</span>
+                                {% elif en.trainee.category == 'soldier' %}
+                                    <span class="badge badge-soldier px-2 py-1 rounded-pill">جنود</span>
                                 {% else %}
                                     <span class="badge badge-civilian px-2 py-1 rounded-pill">مدنيين</span>
                                 {% endif %}
@@ -289,6 +296,11 @@
                                         <option value="رقيب أول" {% if en.current_rank == 'رقيب أول' %}selected{% endif %}>رقيب أول</option>
                                         <option value="مساعد" {% if en.current_rank == 'مساعد' %}selected{% endif %}>مساعد</option>
                                         <option value="مساعد أول" {% if en.current_rank == 'مساعد أول' %}selected{% endif %}>مساعد أول</option>
+                                    {% elif en.trainee.category == 'soldier' %}
+                                        <option value="جندي" {% if en.current_rank == 'جندي' %}selected{% endif %}>جندي</option>
+                                        <option value="جندي أول" {% if en.current_rank == 'جندي أول' %}selected{% endif %}>جندي أول</option>
+                                        <option value="وكيل عريف" {% if en.current_rank == 'وكيل عريف' %}selected{% endif %}>وكيل عريف</option>
+                                        <option value="عريف" {% if en.current_rank == 'عريف' %}selected{% endif %}>عريف</option>
                                     {% else %}
                                         <option value="موظف" {% if en.current_rank == 'موظف' %}selected{% endif %}>موظف</option>
                                         <option value="مهندس" {% if en.current_rank == 'مهندس' %}selected{% endif %}>مهندس</option>
@@ -300,7 +312,7 @@
                                         <option value="مستشار" {% if en.current_rank == 'مستشار' %}selected{% endif %}>مستشار</option>
                                         <option value="كاتب" {% if en.current_rank == 'كاتب' %}selected{% endif %}>كاتب</option>
                                     {% endif %}
-                                    {% if en.current_rank and en.current_rank not in 'ملازم ملازم أول نقيب رائد مقدم عقيد عميد لواء فريق فريق أول جندي وكيل عريف عريف رقيب رقيب أول مساعد مساعد أول موظف مهندس إداري فني محاسب أخصائي باحث مستشار كاتب' %}
+                                    {% if en.current_rank and en.current_rank not in 'ملازم ملازم أول نقيب رائد مقدم عقيد عميد لواء فريق فريق أول جندي جندي أول وكيل عريف عريف رقيب رقيب أول مساعد مساعد أول موظف مهندس إداري فني محاسب أخصائي باحث مستشار كاتب' %}
                                         <option value="{{ en.current_rank }}" selected>{{ en.current_rank }}</option>
                                     {% endif %}
                                     <option value="__custom__">✍️ رتبة أخرى (كتابة يدوية)</option>
@@ -359,6 +371,13 @@
                                 </select>
                                 <input type="text" id="custom_profession_{{ en.trainee.military_number }}" class="form-control form-control-sm mt-1" style="display: none;" placeholder="اكتب المهنة يدوياً" oninput="syncManageProfession('{{ en.trainee.military_number }}')">
                             </td>
+                            {% if show_military_cols %}
+                            {% if en.trainee.category == 'civilian' %}
+                            <td><span class="text-muted small">--</span></td>
+                            <td><span class="text-muted small">--</span></td>
+                            <td><span class="text-muted small">--</span></td>
+                            <td><span class="text-muted small">--</span></td>
+                            {% else %}
                             <!-- تعديل القوة في الدورة (قائمة منسدلة) -->
                             <td>
                                 <select name="force_{{ en.trainee.military_number }}" id="force_select_{{ en.trainee.military_number }}" class="form-select form-select-sm" onchange="handleManageForceChange('{{ en.trainee.military_number }}')">
@@ -392,6 +411,8 @@
                                     </div>
                                 {% endif %}
                             </td>
+                            {% endif %}
+                            {% endif %}
                             <!-- إجراءات الدارس (قطع الدورة / استعادة / إزالة) -->
                             <td class="text-center">
                                 {% if en.is_dropped %}
@@ -400,11 +421,13 @@
                                             <span class="badge bg-danger py-1 px-2 rounded-pill shadow-sm" title="سبب القطع: {{ en.drop_reason|default:'لم يحدد' }}">
                                                 <i class="bi bi-slash-circle me-1"></i>تم قطع الدورة
                                             </span>
+                                            {% if en.trainee.category != 'civilian' %}
                                             <!-- زر أمر التحرك للدارس المقطوع عن الدورة -->
                                             <a href="{% url 'training:movement_order' en.id %}" target="_blank" class="btn btn-sm btn-primary py-1 px-2 rounded-2 fw-bold shadow-sm d-inline-flex align-items-center gap-1" title="استخراج وطباعة أمر التحرك للدارس المقطوع عن الدورة">
                                                 <i class="bi bi-file-earmark-text"></i>
                                                 <span>أمر التحرك</span>
                                             </a>
+                                            {% endif %}
                                         </div>
                                         {% if user_perms.sessions.enroll %}
                                         <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 rounded-pill small fw-bold mt-1" title="إلغاء قطع الدورة وإعادة تفعيل الدارس" onclick="openRestoreModal('{{ en.id }}', '{{ en.trainee.name|escapejs }}')">
@@ -420,11 +443,13 @@
                                             <span>قطع الدورة</span>
                                         </button>
                                         {% endif %}
+                                        {% if en.trainee.category != 'civilian' %}
                                         {% if session.status == 'completed' or session.is_completed %}
                                             <a href="{% url 'training:movement_order' en.id %}" target="_blank" class="btn btn-sm btn-outline-primary py-1 px-2 rounded-2 fw-bold shadow-sm d-inline-flex align-items-center gap-1" title="استخراج وطباعة أمر التحرك للدارس المعتمد">
                                                 <i class="bi bi-file-earmark-text"></i>
                                                 <span>أمر التحرك</span>
                                             </a>
+                                        {% endif %}
                                         {% endif %}
                                         {% if is_admin and not en.is_graded %}
                                             <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2 rounded-2" title="إزالة من الدورة نهائياً" onclick="confirmRemoveTrainee('{{ en.id }}', '{{ en.trainee.name|escapejs }}')">
@@ -437,13 +462,13 @@
                         </tr>
                     {% empty %}
                         <tr>
-                            <td colspan="10" class="text-center py-5 text-muted">
+                            <td colspan="{% if show_military_cols %}12{% else %}8{% endif %}" class="text-center py-5 text-muted">
                                 لا يوجد دارسون مسجلون في هذه الدورة حتى الآن.
                             </td>
                         </tr>
                     {% endfor %}
                     <tr id="manageNoMatchRow" style="display: none;">
-                        <td colspan="10" class="text-center py-4 text-muted">
+                        <td colspan="{% if show_military_cols %}12{% else %}8{% endif %}" class="text-center py-4 text-muted">
                             <i class="bi bi-funnel text-secondary d-block fs-3 mb-1"></i>
                             لا يوجد دارسون مطابقون للتصنيف أو البحث المختار في هذه الدورة.
                         </td>
@@ -526,6 +551,7 @@
                                                 <button type="button" class="btn btn-sm btn-dark active py-0 px-2" id="btn-modal-all" onclick="filterModalByCat('all', this)">مشتركة</button>
                                                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" id="btn-modal-officer" onclick="filterModalByCat('officer', this)">ضباط</button>
                                                 <button type="button" class="btn btn-sm btn-outline-warning text-dark py-0 px-2" id="btn-modal-nco" onclick="filterModalByCat('nco', this)">ضباط صف</button>
+                                                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" id="btn-modal-soldier" onclick="filterModalByCat('soldier', this)">جنود</button>
                                                 <button type="button" class="btn btn-sm btn-outline-purple py-0 px-2" style="color: #7e22ce; border-color: #7e22ce;" id="btn-modal-civilian" onclick="filterModalByCat('civilian', this)">مدنيين</button>
                                             </div>
                                         </div>
@@ -543,10 +569,12 @@
                                                 <th style="min-width: 140px;">الرتبة</th>
                                                 <th style="min-width: 120px;">أركان الحرب</th>
                                                 <th style="min-width: 130px;">المهنة</th>
+                                                {% if show_modal_military_cols %}
                                                 <th style="min-width: 140px;">القوة</th>
                                                 <th style="min-width: 170px;">الوحدة</th>
                                                 <th style="min-width: 140px;">تاريخ أمر التحرك</th>
                                                 <th style="min-width: 200px;">صورة scan لأمر التحرك</th>
+                                                {% endif %}
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -583,6 +611,8 @@
                                                             <span class="badge badge-officer px-2 py-1 rounded-pill">ضباط</span>
                                                         {% elif t.category == 'nco' %}
                                                             <span class="badge badge-nco px-2 py-1 rounded-pill">ضباط صف</span>
+                                                        {% elif t.category == 'soldier' %}
+                                                            <span class="badge badge-soldier px-2 py-1 rounded-pill">جنود</span>
                                                         {% else %}
                                                             <span class="badge badge-civilian px-2 py-1 rounded-pill">مدنيين</span>
                                                         {% endif %}
@@ -611,6 +641,11 @@
                                                                 <option value="رقيب أول">رقيب أول</option>
                                                                 <option value="مساعد">مساعد</option>
                                                                 <option value="مساعد أول">مساعد أول</option>
+                                                            {% elif t.category == 'soldier' %}
+                                                                <option value="جندي">جندي</option>
+                                                                <option value="جندي أول">جندي أول</option>
+                                                                <option value="وكيل عريف">وكيل عريف</option>
+                                                                <option value="عريف">عريف</option>
                                                             {% else %}
                                                                 <option value="موظف">موظف</option>
                                                                 <option value="مهندس">مهندس</option>
@@ -676,6 +711,13 @@
                                                         </select>
                                                         <input type="text" id="extra_custom_profession_{{ t.military_number }}" class="form-control form-control-sm mt-1" style="display: none;" placeholder="اكتب المهنة يدوياً" oninput="syncExtraProfession('{{ t.military_number }}')">
                                                     </td>
+                                                    {% if show_modal_military_cols %}
+                                                    {% if t.category == 'civilian' %}
+                                                    <td><span class="text-muted small">--</span></td>
+                                                    <td><span class="text-muted small">--</span></td>
+                                                    <td><span class="text-muted small">--</span></td>
+                                                    <td><span class="text-muted small">--</span></td>
+                                                    {% else %}
                                                     <!-- القوة -->
                                                     <td>
                                                         <select name="extra_force_{{ t.military_number }}" id="extra_force_select_{{ t.military_number }}" class="form-select form-select-sm" onchange="handleExtraForceChange('{{ t.military_number }}')">
@@ -702,10 +744,12 @@
                                                     <td>
                                                         <input type="file" name="extra_movement_order_file_{{ t.military_number }}" class="form-control form-control-sm" accept="image/*,.pdf">
                                                     </td>
+                                                    {% endif %}
+                                                    {% endif %}
                                                 </tr>
                                             {% endfor %}
                                             <tr id="modalNoMatchRow" style="display: none;">
-                                                <td colspan="9" class="text-center py-4 text-muted">
+                                                <td colspan="{% if show_modal_military_cols %}11{% else %}7{% endif %}" class="text-center py-4 text-muted">
                                                     لا توجد نتائج مطابقة للتصنيف أو البحث.
                                                 </td>
                                             </tr>
@@ -755,16 +799,17 @@
                                 </div>
                                 <div class="row g-3">
                                     <div class="col-md-3">
-                                        <label class="form-label fw-bold text-dark">النمرة (أرقام فقط) <span class="text-danger">*</span></label>
-                                        {{ trainee_form.military_number }}
+                                        <label class="form-label fw-bold text-dark" for="new_trainee_category">التصنيف <span class="text-danger">*</span></label>
+                                        <select name="category" id="new_trainee_category" class="form-select form-select-lg" required onchange="handleNewTraineeCategoryChange()">
+                                            <option value="officer" {% if session.target_category != 'nco' and session.target_category != 'soldier' and session.target_category != 'civilian' %}selected{% endif %}>ضباط</option>
+                                            <option value="nco" {% if session.target_category == 'nco' %}selected{% endif %}>ضباط صف</option>
+                                            <option value="soldier" {% if session.target_category == 'soldier' %}selected{% endif %}>جنود</option>
+                                            <option value="civilian" {% if session.target_category == 'civilian' %}selected{% endif %}>مدنيين</option>
+                                        </select>
                                     </div>
                                     <div class="col-md-3">
-                                        <label class="form-label fw-bold text-dark">التصنيف <span class="text-danger">*</span></label>
-                                        <select name="category" id="new_trainee_category" class="form-select form-select-lg" required onchange="handleNewTraineeCategoryChange()">
-                                            <option value="officer" selected>ضباط</option>
-                                            <option value="nco">ضباط صف</option>
-                                            <option value="civilian">مدنيين</option>
-                                        </select>
+                                        <label class="form-label fw-bold text-dark" id="newTraineeNumberLabel" for="{{ trainee_form.military_number.id_for_label }}">رقم البطاقة <span class="text-danger">*</span></label>
+                                        {{ trainee_form.military_number }}
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label fw-bold text-dark">الاسم الكامل <span class="text-danger">*</span></label>
@@ -781,7 +826,7 @@
                             <div class="mb-4 bg-light p-3 rounded-4 border">
                                 <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
                                     <span class="badge bg-success rounded-circle p-2"><i class="bi bi-shield-fill-check fs-6"></i></span>
-                                    <h6 class="fw-bold text-dark mb-0">2. الرتبة والقوة والوحدة وأمر التحرك للدورة</h6>
+                                    <h6 class="fw-bold text-dark mb-0" id="new_section2_title">2. الرتبة والقوة والوحدة وأمر التحرك للدورة</h6>
                                 </div>
                                 <div class="row g-3">
                                     <!-- الرتبة -->
@@ -815,7 +860,7 @@
                                     </div>
 
                                     <!-- القوة -->
-                                    <div class="col-md-4">
+                                    <div class="col-md-4" id="new_force_col">
                                         <label class="form-label fw-bold text-dark">القوة العسكرية</label>
                                         <select name="new_force" id="new_force_select" class="form-select form-select-lg" onchange="handleNewForceChange()">
                                             <option value="">-- اختر القوة --</option>
@@ -827,7 +872,7 @@
                                     </div>
 
                                     <!-- الوحدة -->
-                                    <div class="col-md-4">
+                                    <div class="col-md-4" id="new_unit_col">
                                         <label class="form-label fw-bold text-dark">الوحدة التابعة</label>
                                         <input type="hidden" name="new_unit" id="new_final_unit" value="">
                                         <select id="new_unit_select" class="form-select form-select-lg" onchange="handleNewUnitSelect()">
@@ -837,16 +882,16 @@
                                     </div>
 
                                     <!-- تاريخ أمر التحرك -->
-                                    <div class="col-md-6">
+                                    <div class="col-md-6" id="new_movement_date_col">
                                         <label class="form-label fw-bold text-dark">تاريخ أمر التحرك الخاص بالدارس</label>
-                                        <input type="date" name="new_movement_order_date" class="form-control form-control-lg">
+                                        <input type="date" name="new_movement_order_date" id="new_movement_order_date" class="form-control form-control-lg">
                                         <div class="form-text text-muted small">تاريخ الأمر المعتمد للتحرك إلى هذه الدورة التدريبية.</div>
                                     </div>
 
                                     <!-- صورة أمر التحرك -->
-                                    <div class="col-md-6">
+                                    <div class="col-md-6" id="new_movement_file_col">
                                         <label class="form-label fw-bold text-dark">صورة scan لأمر التحرك (Scan)</label>
-                                        <input type="file" name="new_movement_order_file" class="form-control form-control-lg" accept="image/*,.pdf">
+                                        <input type="file" name="new_movement_order_file" id="new_movement_order_file" class="form-control form-control-lg" accept="image/*,.pdf">
                                         <div class="form-text text-muted small">إرفاق المستند الضوئي أو صورة أمر التحرك الخاص بالدارس.</div>
                                     </div>
 
@@ -1360,16 +1405,16 @@
     let currentManageCat = 'all';
 
     function applyManageFilters() {
-        const query = (document.getElementById('manageSearchInput')?.value || '').toLowerCase().trim();
+        const query = (document.getElementById('manageSearchInput')?.value || '').trim();
         const rows = document.querySelectorAll('.manage-row');
         let visibleCount = 0;
 
         rows.forEach(row => {
             const rowCat = (row.getAttribute('data-category') || '').trim();
-            const searchData = (row.getAttribute('data-search') || '').toLowerCase();
+            const searchData = row.getAttribute('data-search') || '';
 
             const matchesCat = (currentManageCat === 'all' || rowCat === currentManageCat);
-            const matchesSearch = (!query || searchData.includes(query));
+            const matchesSearch = window.SmartSearch ? window.SmartSearch.matches(searchData, query) : (!query || searchData.toLowerCase().includes(query.toLowerCase()));
 
             if (matchesCat && matchesSearch) {
                 row.style.display = '';
@@ -1390,11 +1435,13 @@
         const allBtn = document.getElementById('btn-manage-all');
         const offBtn = document.getElementById('btn-manage-officer');
         const ncoBtn = document.getElementById('btn-manage-nco');
+        const soldierBtn = document.getElementById('btn-manage-soldier');
         const civBtn = document.getElementById('btn-manage-civilian');
 
         if (allBtn) allBtn.className = 'btn btn-sm btn-outline-dark rounded-pill px-3';
         if (offBtn) offBtn.className = 'btn btn-sm btn-outline-primary rounded-pill px-3';
         if (ncoBtn) ncoBtn.className = 'btn btn-sm btn-outline-warning text-dark rounded-pill px-3';
+        if (soldierBtn) soldierBtn.className = 'btn btn-sm btn-outline-success rounded-pill px-3';
         if (civBtn) {
             civBtn.className = 'btn btn-sm btn-outline-purple rounded-pill px-3';
             civBtn.style.color = '#7e22ce';
@@ -1405,6 +1452,7 @@
         if (cat === 'all' && allBtn) allBtn.className = 'btn btn-sm btn-dark active rounded-pill px-3';
         else if (cat === 'officer' && offBtn) offBtn.className = 'btn btn-sm btn-primary active rounded-pill px-3';
         else if (cat === 'nco' && ncoBtn) ncoBtn.className = 'btn btn-sm btn-warning active text-dark rounded-pill px-3 fw-bold';
+        else if (cat === 'soldier' && soldierBtn) soldierBtn.className = 'btn btn-sm btn-success active text-white rounded-pill px-3 fw-bold';
         else if (cat === 'civilian' && civBtn) {
             civBtn.className = 'btn btn-sm btn-purple active rounded-pill px-3 text-white';
             civBtn.style.backgroundColor = '#7e22ce';
@@ -1419,16 +1467,16 @@
     let currentModalCat = 'all';
 
     function applyModalFilters() {
-        const query = (document.getElementById('modalSearchInput')?.value || '').toLowerCase().trim();
+        const query = (document.getElementById('modalSearchInput')?.value || '').trim();
         const rows = document.querySelectorAll('.modal-trainee-row');
         let visibleCount = 0;
 
         rows.forEach(row => {
             const rowCat = (row.getAttribute('data-category') || '').trim();
-            const searchData = (row.getAttribute('data-search') || '').toLowerCase();
+            const searchData = row.getAttribute('data-search') || '';
 
             const matchesCat = (currentModalCat === 'all' || rowCat === currentModalCat);
-            const matchesSearch = (!query || searchData.includes(query));
+            const matchesSearch = window.SmartSearch ? window.SmartSearch.matches(searchData, query) : (!query || searchData.toLowerCase().includes(query.toLowerCase()));
 
             if (matchesCat && matchesSearch) {
                 row.style.display = '';
@@ -1449,11 +1497,13 @@
         const allBtn = document.getElementById('btn-modal-all');
         const offBtn = document.getElementById('btn-modal-officer');
         const ncoBtn = document.getElementById('btn-modal-nco');
+        const soldierBtn = document.getElementById('btn-modal-soldier');
         const civBtn = document.getElementById('btn-modal-civilian');
 
         if (allBtn) allBtn.className = 'btn btn-sm btn-outline-dark py-0 px-2';
         if (offBtn) offBtn.className = 'btn btn-sm btn-outline-primary py-0 px-2';
         if (ncoBtn) ncoBtn.className = 'btn btn-sm btn-outline-warning text-dark py-0 px-2';
+        if (soldierBtn) soldierBtn.className = 'btn btn-sm btn-outline-success py-0 px-2';
         if (civBtn) {
             civBtn.className = 'btn btn-sm btn-outline-purple py-0 px-2';
             civBtn.style.color = '#7e22ce';
@@ -1464,6 +1514,7 @@
         if (cat === 'all' && allBtn) allBtn.className = 'btn btn-sm btn-dark active py-0 px-2';
         else if (cat === 'officer' && offBtn) offBtn.className = 'btn btn-sm btn-primary active py-0 px-2 text-white';
         else if (cat === 'nco' && ncoBtn) ncoBtn.className = 'btn btn-sm btn-warning active py-0 px-2 text-dark fw-bold';
+        else if (cat === 'soldier' && soldierBtn) soldierBtn.className = 'btn btn-sm btn-success active py-0 px-2 text-white fw-bold';
         else if (cat === 'civilian' && civBtn) {
             civBtn.className = 'btn btn-sm btn-purple active py-0 px-2 text-white';
             civBtn.style.backgroundColor = '#7e22ce';
@@ -1544,6 +1595,7 @@
     const PROFESSIONS_BY_CATEGORY = {
         'officer': ['مهندس', 'دكتور', 'طبيب', 'تقني', 'حقوقي', 'طيار', 'بحري', 'إداري'],
         'nco': ['فني', 'تقني', 'حاسوب', 'إشارة', 'إداري', 'مهني'],
+        'soldier': ['فني', 'تقني', 'حاسوب', 'إشارة', 'إداري', 'مهني'],
         'civilian': ['موظف', 'مهندس', 'إداري', 'فني', 'محاسب', 'أخصائي', 'باحث', 'مستشار', 'كاتب']
     };
 
@@ -1873,6 +1925,7 @@
     const RANKS_BY_CATEGORY = {
         'officer': ['ملازم', 'ملازم أول', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول'],
         'nco': ['جندي', 'وكيل عريف', 'عريف', 'رقيب', 'رقيب أول', 'مساعد', 'مساعد أول'],
+        'soldier': ['جندي', 'جندي أول', 'وكيل عريف', 'عريف'],
         'civilian': ['موظف', 'مهندس', 'إداري', 'فني', 'محاسب', 'أخصائي', 'باحث', 'مستشار', 'كاتب']
     };
 
@@ -1896,6 +1949,18 @@
         'وسط دارفور': ['زالنجي', 'وادي صالح', 'نيرتتي', 'قارسلا', 'مكجر', 'بندسي', 'أزوم'],
         'شرق دارفور': ['الضعين', 'عديلة', 'عسلاية', 'بحر العرب', 'أبو كارنكا', 'الفردوس']
     };
+
+    if (window.getActiveLookups) {
+        const dbLookups = window.getActiveLookups();
+        if (dbLookups.state_city && Object.keys(dbLookups.state_city).length > 0) {
+            Object.keys(SUDAN_STATES_CITIES).forEach(k => delete SUDAN_STATES_CITIES[k]);
+            Object.assign(SUDAN_STATES_CITIES, dbLookups.state_city);
+        }
+        if (dbLookups.force_unit && Object.keys(dbLookups.force_unit).length > 0 && typeof FORCE_UNITS !== 'undefined') {
+            Object.keys(FORCE_UNITS).forEach(k => delete FORCE_UNITS[k]);
+            Object.assign(FORCE_UNITS, dbLookups.force_unit);
+        }
+    }
 
     function switchAddTraineeTab(tab) {
         if (tab === 'new') {
@@ -1959,6 +2024,13 @@
         }
     }
 
+    const NEW_TRAINEE_NUMBER_LABELS = {
+        officer: { label: 'رقم البطاقة', placeholder: 'أدخل رقم البطاقة (أرقام فقط، مثال: 10425)' },
+        nco: { label: 'نمرة عسكرية', placeholder: 'أدخل النمرة العسكرية (أرقام فقط، مثال: 10425)' },
+        soldier: { label: 'نمرة عسكرية', placeholder: 'أدخل النمرة العسكرية (أرقام فقط، مثال: 10425)' },
+        civilian: { label: 'رقم وطني', placeholder: 'أدخل الرقم الوطني (أرقام فقط، مثال: 10425)' }
+    };
+
     function handleNewTraineeCategoryChange() {
         const catSelect = document.getElementById('new_trainee_category');
         const rankSelect = document.getElementById('new_rank_select');
@@ -1970,6 +2042,11 @@
         if (!catSelect) return;
 
         const cat = catSelect.value;
+        const numLabelEl = document.getElementById('newTraineeNumberLabel');
+        const numInputEl = document.getElementById('{{ trainee_form.military_number.id_for_label }}');
+        const numCfg = NEW_TRAINEE_NUMBER_LABELS[cat] || NEW_TRAINEE_NUMBER_LABELS.officer;
+        if (numLabelEl) numLabelEl.innerHTML = `${numCfg.label} <span class="text-danger">*</span>`;
+        if (numInputEl) numInputEl.placeholder = numCfg.placeholder;
         const ranks = RANKS_BY_CATEGORY[cat] || [];
 
         if (rankSelect) {
@@ -2009,6 +2086,41 @@
         }
 
         updateNewStaffVisibility();
+
+        const isCivilian = (cat === 'civilian');
+        const forceCol = document.getElementById('new_force_col');
+        const unitCol = document.getElementById('new_unit_col');
+        const movDateCol = document.getElementById('new_movement_date_col');
+        const movFileCol = document.getElementById('new_movement_file_col');
+        const sectionTitle = document.getElementById('new_section2_title');
+        const forceSelect = document.getElementById('new_force_select');
+        const finalUnitInput = document.getElementById('new_final_unit');
+        const customUnitInput = document.getElementById('new_custom_unit');
+        const movDateInput = document.getElementById('new_movement_order_date');
+        const movFileInput = document.getElementById('new_movement_order_file');
+
+        if (forceCol) forceCol.style.display = isCivilian ? 'none' : '';
+        if (unitCol) unitCol.style.display = isCivilian ? 'none' : '';
+        if (movDateCol) movDateCol.style.display = isCivilian ? 'none' : '';
+        if (movFileCol) movFileCol.style.display = isCivilian ? 'none' : '';
+        if (sectionTitle) {
+            sectionTitle.textContent = isCivilian
+                ? '2. المسمى الوظيفي والمهنة للدورة'
+                : '2. الرتبة والقوة والوحدة وأمر التحرك للدورة';
+        }
+
+        if (isCivilian) {
+            if (forceSelect) forceSelect.value = '';
+            if (finalUnitInput) finalUnitInput.value = '';
+            if (customUnitInput) { customUnitInput.value = ''; customUnitInput.style.display = 'none'; }
+            if (movDateInput) movDateInput.value = '';
+            if (movFileInput) movFileInput.value = '';
+        } else {
+            if (forceSelect && !forceSelect.value) {
+                forceSelect.value = 'القوات البرية';
+            }
+            handleNewForceChange();
+        }
     }
 
     function handleNewRankSelect() {

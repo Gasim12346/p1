@@ -37,21 +37,22 @@
                             <h6 class="fw-bold text-dark mb-0">1. البيانات الأساسية للدارس</h6>
                         </div>
                         <div class="row g-3">
-                            <!-- النمرة (غير قابلة للتغيير لأنها المفتاح الأساسي) -->
-                            <div class="col-md-3">
-                                <label class="form-label fw-bold text-dark">النمرة (مفتاح أساسي)</label>
-                                <input type="text" class="form-control form-control-lg bg-light font-monospace" value="{{ trainee.military_number }}" disabled>
-                                <div class="form-text small text-muted">النمرة هي المفتاح الأساسي للدارس ولا تتغير.</div>
-                            </div>
-
                             <!-- التصنيف -->
                             <div class="col-md-3">
-                                <label class="form-label fw-bold text-dark">التصنيف <span class="text-danger">*</span></label>
-                                <select name="category" id="editCategorySelect" class="form-select form-select-lg" required>
+                                <label class="form-label fw-bold text-dark" for="editCategorySelect">التصنيف <span class="text-danger">*</span></label>
+                                <select name="category" id="editCategorySelect" class="form-select form-select-lg" required onchange="updateEditTraineeNumberLabel()">
                                     <option value="officer" {% if trainee.category == 'officer' %}selected{% endif %}>ضباط</option>
                                     <option value="nco" {% if trainee.category == 'nco' %}selected{% endif %}>ضباط صف</option>
+                                    <option value="soldier" {% if trainee.category == 'soldier' %}selected{% endif %}>جنود</option>
                                     <option value="civilian" {% if trainee.category == 'civilian' %}selected{% endif %}>مدنيين</option>
                                 </select>
+                            </div>
+
+                            <!-- النمرة (غير قابلة للتغيير لأنها المفتاح الأساسي) -->
+                            <div class="col-md-3">
+                                <label class="form-label fw-bold text-dark" id="editTraineeNumberLabel" for="editTraineeNumberInput">رقم البطاقة</label>
+                                <input type="text" id="editTraineeNumberInput" class="form-control form-control-lg bg-light font-monospace" value="{{ trainee.military_number }}" disabled>
+                                <div class="form-text small text-muted">النمرة هي المفتاح الأساسي للدارس ولا تتغير.</div>
                             </div>
 
                             <!-- الاسم الكامل -->
@@ -285,6 +286,14 @@
         'شرق دارفور': ['الضعين', 'عديلة', 'عسلاية', 'بحر العرب', 'أبو كارنكا', 'الفردوس']
     };
 
+    if (window.getActiveLookups) {
+        const dbLookups = window.getActiveLookups();
+        if (dbLookups.state_city && Object.keys(dbLookups.state_city).length > 0) {
+            Object.keys(SUDAN_STATES_CITIES).forEach(k => delete SUDAN_STATES_CITIES[k]);
+            Object.assign(SUDAN_STATES_CITIES, dbLookups.state_city);
+        }
+    }
+
     function handleEditStateChange(initialCity = null) {
         const stateSelect = document.getElementById('edit_state_select');
         const customStateInput = document.getElementById('edit_custom_state');
@@ -389,7 +398,22 @@
         }
     }
 
+    const EDIT_TRAINEE_NUMBER_LABELS = {
+        officer: 'رقم البطاقة',
+        nco: 'نمرة عسكرية',
+        soldier: 'نمرة عسكرية',
+        civilian: 'رقم وطني'
+    };
+
+    function updateEditTraineeNumberLabel() {
+        const catSelect = document.getElementById('editCategorySelect');
+        const labelEl = document.getElementById('editTraineeNumberLabel');
+        if (!catSelect || !labelEl) return;
+        labelEl.textContent = EDIT_TRAINEE_NUMBER_LABELS[catSelect.value] || 'رقم البطاقة';
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
+        updateEditTraineeNumberLabel();
         const existingState = document.getElementById('edit_final_residence_state')?.value?.trim();
         const existingCity = document.getElementById('edit_final_residence_city')?.value?.trim();
         if (existingState) {

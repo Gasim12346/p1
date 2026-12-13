@@ -211,6 +211,8 @@
                             onclick="filterGradesCategory('officer', this)">ضباط</button>
                         <button type="button" class="btn btn-outline-warning text-dark"
                             onclick="filterGradesCategory('nco', this)">ضباط صف</button>
+                        <button type="button" class="btn btn-outline-success"
+                            onclick="filterGradesCategory('soldier', this)">جنود</button>
                         <button type="button" class="btn btn-outline-purple"
                             style="color: #7e22ce; border-color: #7e22ce;"
                             onclick="filterGradesCategory('civilian', this)">مدنيين</button>
@@ -297,6 +299,12 @@
 
                         <!-- الاسم والرتبة -->
                         <td>
+                            {% if en.trainee.category == 'civilian' %}
+                            <strong class="text-dark d-block">
+                                {{ en.current_rank|default:"مدني" }} / {{ en.trainee.name }}
+                            </strong>
+                            <small class="text-muted">مدني</small>
+                            {% else %}
                             <strong class="text-dark d-block">
                                 {% if en.current_rank %}{{ en.current_rank }}{% else %}<span
                                     class="badge bg-danger-subtle text-danger border border-danger-subtle small me-1">الرتبة
@@ -307,6 +315,7 @@
                                     class="badge bg-danger-subtle text-danger border border-danger-subtle small">الوحدة
                                     ناقصة</span>{% endif %}
                             </small>
+                            {% endif %}
                         </td>
 
                         <!-- درجات المواد -->
@@ -411,23 +420,25 @@
                             <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
                                 <button type="button"
                                     class="btn btn-sm btn-warning text-dark fw-bold px-2 py-1 rounded-2 shadow-sm d-inline-flex align-items-center gap-1 cert-modal-btn"
-                                    onclick="openCertificateModal('{% url 'training:certificate' en.id %}', '{% url 'training:certificate_detailed' en.id %}', '{% url 'training:movement_order' en.id %}', '{{ en.trainee.name|escapejs }}', '{{ en.current_rank|escapejs }}', '{{ en.trainee.military_number|escapejs }}', '{{ en.current_unit|escapejs }}', '{{ en.grade_label|escapejs }}')"
+                                    onclick="openCertificateModal('{% url 'training:certificate' en.id %}', '{% url 'training:certificate_detailed' en.id %}', '{% if en.trainee.category != 'civilian' %}{% url 'training:movement_order' en.id %}{% endif %}', '{{ en.trainee.name|escapejs }}', '{{ en.current_rank|escapejs }}', '{{ en.trainee.military_number|escapejs }}', '{% if en.trainee.category != 'civilian' %}{{ en.current_unit|escapejs }}{% endif %}', '{{ en.grade_label|escapejs }}')"
                                     data-bs-toggle="modal" data-bs-target="#certChoiceModal"
                                     data-cert-official="{% url 'training:certificate' en.id %}"
                                     data-cert-basic="{% url 'training:certificate_detailed' en.id %}"
-                                    data-movement-order="{% url 'training:movement_order' en.id %}"
+                                    data-movement-order="{% if en.trainee.category != 'civilian' %}{% url 'training:movement_order' en.id %}{% endif %}"
                                     data-name="{{ en.trainee.name }}" data-rank="{{ en.current_rank }}"
-                                    data-num="{{ en.trainee.military_number }}" data-unit="{{ en.current_unit }}"
-                                    data-grade="{{ en.grade_label }}" title="خيارات استخراج وطباعة الشهادة وأمر التحرك">
+                                    data-num="{{ en.trainee.military_number }}" data-unit="{% if en.trainee.category != 'civilian' %}{{ en.current_unit }}{% endif %}"
+                                    data-grade="{{ en.grade_label }}" title="خيارات استخراج وطباعة الشهادة{% if en.trainee.category != 'civilian' %} وأمر التحرك{% endif %}">
                                     <i class="bi bi-award-fill text-dark"></i>
                                     <span>الشهادة</span>
                                 </button>
+                                {% if en.trainee.category != 'civilian' %}
                                 <a href="{% url 'training:movement_order' en.id %}" target="_blank"
                                     class="btn btn-sm btn-info text-white fw-bold px-2 py-1 rounded-2 shadow-sm d-inline-flex align-items-center gap-1"
                                     title="استخراج وطباعة أمر التحرك الرسمي">
                                     <i class="bi bi-signpost-2-fill"></i>
                                     <span>أمر التحرك</span>
                                 </a>
+                                {% endif %}
                             </div>
                             {% else %}
                             <span
@@ -611,7 +622,7 @@
                     </div>
 
                     <!-- الخيار 3: أمر التحرك الرسمي -->
-                    <div class="col-12">
+                    <div class="col-12" id="certLinkMovementCol">
                         <a href="#" id="certLinkMovement" target="_blank"
                             class="card border-2 border-info text-decoration-none shadow-sm rounded-3 p-3 d-flex flex-row align-items-center justify-content-between bg-white text-dark hover-shadow">
                             <div class="d-flex align-items-center gap-3">
@@ -889,13 +900,13 @@
 
     // بحث سريع في كشف رصد الدورة بالاسم أو النمرة
     function filterGradesTable() {
-        const query = document.getElementById('gradeSearchInput').value.toLowerCase().trim();
+        const query = document.getElementById('gradeSearchInput').value.trim();
         const rows = document.querySelectorAll('.student-row');
 
         rows.forEach(row => {
-            const searchData = row.getAttribute('data-search').toLowerCase();
+            const searchData = row.getAttribute('data-search') || '';
             const rowCat = row.getAttribute('data-category');
-            const matchSearch = searchData.includes(query);
+            const matchSearch = window.SmartSearch ? window.SmartSearch.matches(searchData, query) : searchData.toLowerCase().includes(query.toLowerCase());
             const matchCat = (currentGradeCat === 'all' || rowCat === currentGradeCat);
 
             if (matchSearch && matchCat) {
@@ -951,7 +962,8 @@
 
         const infoEl = document.getElementById('certModalStudentInfo');
         if (infoEl) {
-            infoEl.innerHTML = `<strong>${rank || ''} / ${name || ''}</strong> <span class="text-muted small ms-2">(النمرة: ${num || ''} | الوحدة: ${unit || ''} | التقدير: <span class="badge bg-success">${grade || ''}</span>)</span>`;
+            const unitPart = unit ? ` | الوحدة: ${unit}` : '';
+            infoEl.innerHTML = `<strong>${rank || 'مدني'} / ${name || ''}</strong> <span class="text-muted small ms-2">(النمرة: ${num || ''}${unitPart} | التقدير: <span class="badge bg-success">${grade || ''}</span>)</span>`;
         }
         const linkOfficial = document.getElementById('certLinkOfficial');
         if (linkOfficial) linkOfficial.href = officialUrl;
@@ -960,7 +972,11 @@
         if (linkBasic) linkBasic.href = detailUrl;
 
         const linkMovement = document.getElementById('certLinkMovement');
-        if (linkMovement && movementUrl) linkMovement.href = movementUrl;
+        const linkMovementCol = document.getElementById('certLinkMovementCol');
+        if (linkMovementCol) {
+            linkMovementCol.style.display = movementUrl ? '' : 'none';
+        }
+        if (linkMovement) linkMovement.href = movementUrl || '#';
 
         const modalEl = document.getElementById('certChoiceModal');
         if (modalEl) {

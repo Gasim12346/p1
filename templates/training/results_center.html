@@ -86,6 +86,7 @@
                                 <option value="">جميع فئات الممتحنين</option>
                                 <option value="officer" {% if placement_target_cat == 'officer' or placement_target_cat == 'officers' %}selected{% endif %}>ضباط</option>
                                 <option value="nco" {% if placement_target_cat == 'nco' or placement_target_cat == 'ncos' %}selected{% endif %}>ضباط صف</option>
+                                <option value="soldier" {% if placement_target_cat == 'soldier' or placement_target_cat == 'soldiers' %}selected{% endif %}>جنود</option>
                                 <option value="joint" {% if placement_target_cat == 'joint' or placement_target_cat == 'mixed' %}selected{% endif %}>مشتركة</option>
                                 <option value="civilian" {% if placement_target_cat == 'civilian' or placement_target_cat == 'civilians' %}selected{% endif %}>مدنيين</option>
                             </select>
@@ -140,6 +141,10 @@
                                         <i class="bi bi-award-fill me-1"></i> امتحانات ضباط الصف
                                         <span class="badge {% if placement_target_cat == 'nco' or placement_target_cat == 'ncos' %}bg-dark text-white{% else %}bg-warning text-dark{% endif %} rounded-pill ms-1">{{ placement_counts.nco }}</span>
                                     </button>
+                                    <button type="button" class="btn btn-sm {% if placement_target_cat == 'soldier' or placement_target_cat == 'soldiers' %}btn-success active text-white{% else %}btn-light border text-success{% endif %} rounded-pill px-3 fw-bold placement-target-btn" onclick="filterPlacementByTargetCat('soldier', this)">
+                                        <i class="bi bi-person-fill-check me-1"></i> امتحانات الجنود
+                                        <span class="badge {% if placement_target_cat == 'soldier' or placement_target_cat == 'soldiers' %}bg-white text-success{% else %}bg-success text-white{% endif %} rounded-pill ms-1">{{ placement_counts.soldier }}</span>
+                                    </button>
                                     <button type="button" class="btn btn-sm {% if placement_target_cat == 'joint' or placement_target_cat == 'mixed' %}btn-info active text-white{% else %}btn-light border text-info-emphasis{% endif %} rounded-pill px-3 fw-bold placement-target-btn" onclick="filterPlacementByTargetCat('joint', this)">
                                         <i class="bi bi-shuffle me-1"></i> امتحانات مشتركة
                                         <span class="badge {% if placement_target_cat == 'joint' or placement_target_cat == 'mixed' %}bg-white text-dark{% else %}bg-info text-white{% endif %} rounded-pill ms-1">{{ placement_counts.joint }}</span>
@@ -182,6 +187,7 @@
                                 <option value="">جميع فئات الدارسين</option>
                                 <option value="officer" {% if session_target_cat == 'officer' %}selected{% endif %}>ضباط</option>
                                 <option value="nco" {% if session_target_cat == 'nco' %}selected{% endif %}>ضباط صف</option>
+                                <option value="soldier" {% if session_target_cat == 'soldier' %}selected{% endif %}>جنود</option>
                                 <option value="joint" {% if session_target_cat == 'joint' %}selected{% endif %}>مشتركة</option>
                                 <option value="civilian" {% if session_target_cat == 'civilian' %}selected{% endif %}>مدنيين</option>
                             </select>
@@ -234,6 +240,10 @@
                                     <button type="button" class="btn btn-sm {% if session_target_cat == 'nco' %}btn-warning active text-dark{% else %}btn-light border text-warning-emphasis{% endif %} rounded-pill px-3 fw-bold session-target-btn" onclick="filterSessionsByTargetCat('nco', this)">
                                         <i class="bi bi-award-fill me-1"></i> دورات ضباط الصف
                                         <span class="badge {% if session_target_cat == 'nco' %}bg-dark text-white{% else %}bg-warning text-dark{% endif %} rounded-pill ms-1">{{ session_counts.nco }}</span>
+                                    </button>
+                                    <button type="button" class="btn btn-sm {% if session_target_cat == 'soldier' %}btn-success active text-white{% else %}btn-light border text-success{% endif %} rounded-pill px-3 fw-bold session-target-btn" onclick="filterSessionsByTargetCat('soldier', this)">
+                                        <i class="bi bi-person-fill-check me-1"></i> دورات الجنود
+                                        <span class="badge {% if session_target_cat == 'soldier' %}bg-white text-success{% else %}bg-success text-white{% endif %} rounded-pill ms-1">{{ session_counts.soldier }}</span>
                                     </button>
                                     <button type="button" class="btn btn-sm {% if session_target_cat == 'joint' %}btn-info active text-white{% else %}btn-light border text-info-emphasis{% endif %} rounded-pill px-3 fw-bold session-target-btn" onclick="filterSessionsByTargetCat('joint', this)">
                                         <i class="bi bi-shuffle me-1"></i> دورات مشتركة
@@ -388,7 +398,7 @@
                                     </td>
                                     <td>
                                         <div class="fw-bold text-primary">{{ session.session_code }}</div>
-                                        <span class="badge {% if session.target_category == 'officer' %}bg-primary-subtle text-primary border border-primary-subtle{% elif session.target_category == 'nco' %}bg-warning-subtle text-dark border border-warning-subtle{% elif session.target_category == 'joint' %}bg-info-subtle text-dark border border-info-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} rounded-pill px-2 py-0 mt-1 d-block" style="font-size: 0.72rem; width: fit-content;">
+                                        <span class="badge {% if session.target_category == 'officer' %}bg-primary-subtle text-primary border border-primary-subtle{% elif session.target_category == 'nco' %}bg-warning-subtle text-dark border border-warning-subtle{% elif session.target_category == 'soldier' %}bg-success-subtle text-success border border-success-subtle{% elif session.target_category == 'joint' %}bg-info-subtle text-dark border border-info-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} rounded-pill px-2 py-0 mt-1 d-block" style="font-size: 0.72rem; width: fit-content;">
                                             {{ session.get_target_category_display }}
                                         </span>
                                     </td>
@@ -531,6 +541,7 @@
                                     <button type="button" class="btn btn-outline-dark active" onclick="filterArchiveGradesCategory('all', this)">الكل</button>
                                     <button type="button" class="btn btn-outline-primary" onclick="filterArchiveGradesCategory('officer', this)">ضباط</button>
                                     <button type="button" class="btn btn-outline-warning text-dark" onclick="filterArchiveGradesCategory('nco', this)">ضباط صف</button>
+                                    <button type="button" class="btn btn-outline-success" onclick="filterArchiveGradesCategory('soldier', this)">جنود</button>
                                     <button type="button" class="btn btn-outline-purple" style="color: #7e22ce; border-color: #7e22ce;" onclick="filterArchiveGradesCategory('civilian', this)">مدنيين</button>
                                 </div>
                             </div>
@@ -584,8 +595,13 @@
                                         <td class="text-center fw-bold text-muted">{{ forloop.counter }}</td>
                                         <td class="text-center font-monospace fw-bold">{{ en.trainee.military_number }}</td>
                                         <td>
+                                            {% if en.trainee.category == 'civilian' %}
+                                            <strong class="text-dark fs-6">{{ en.current_rank|default:"مدني" }} / {{ en.trainee.name }}</strong>
+                                            <small class="text-muted d-block">مدني</small>
+                                            {% else %}
                                             <strong class="text-dark fs-6">{{ en.current_rank }} / {{ en.trainee.name }}</strong>
                                             <small class="text-muted d-block">{{ en.current_unit }}</small>
+                                            {% endif %}
                                         </td>
 
                                         {% for sub in selected_archive_subjects %}
@@ -637,19 +653,21 @@
                                                 <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
                                                     <button type="button" 
                                                             class="btn btn-sm btn-warning text-dark fw-bold px-2 py-1 rounded-2 shadow-sm d-inline-flex align-items-center gap-1 cert-modal-btn"
-                                                            onclick="openCertificateModal('{% url 'training:certificate' en.id %}', '{% url 'training:certificate_detailed' en.id %}', '{% url 'training:movement_order' en.id %}', '{{ en.trainee.name|escapejs }}', '{{ en.current_rank|escapejs }}', '{{ en.trainee.military_number|escapejs }}', '{{ en.current_unit|escapejs }}', '{{ en.grade_label|escapejs }}')"
+                                                            onclick="openCertificateModal('{% url 'training:certificate' en.id %}', '{% url 'training:certificate_detailed' en.id %}', '{% if en.trainee.category != 'civilian' %}{% url 'training:movement_order' en.id %}{% endif %}', '{{ en.trainee.name|escapejs }}', '{{ en.current_rank|escapejs }}', '{{ en.trainee.military_number|escapejs }}', '{% if en.trainee.category != 'civilian' %}{{ en.current_unit|escapejs }}{% endif %}', '{{ en.grade_label|escapejs }}')"
                                                             data-bs-toggle="modal" 
                                                             data-bs-target="#certChoiceModal"
-                                                            title="خيارات استخراج وطباعة الشهادة وأمر التحرك">
+                                                            title="خيارات استخراج وطباعة الشهادة{% if en.trainee.category != 'civilian' %} وأمر التحرك{% endif %}">
                                                         <i class="bi bi-award-fill text-dark"></i>
                                                         <span>الشهادة</span>
                                                     </button>
+                                                    {% if en.trainee.category != 'civilian' %}
                                                     <a href="{% url 'training:movement_order' en.id %}" target="_blank"
                                                        class="btn btn-sm btn-info text-white fw-bold px-2 py-1 rounded-2 shadow-sm d-inline-flex align-items-center gap-1"
                                                        title="استخراج وطباعة أمر التحرك الرسمي">
                                                         <i class="bi bi-signpost-2-fill"></i>
                                                         <span>أمر التحرك</span>
                                                     </a>
+                                                    {% endif %}
                                                 </div>
                                             {% else %}
                                                 <span class="badge bg-light text-muted border px-2 py-1 d-inline-flex align-items-center gap-1" title="لا تظهر الشهادة وأمر التحرك إلا بعد اكتمال جميع البيانات والدرجات">
@@ -744,6 +762,7 @@
                                     <option value="">جميع فئات الممتحنين</option>
                                     <option value="officer" {% if archive_placement_target_cat == 'officer' or archive_placement_target_cat == 'officers' %}selected{% endif %}>ضباط</option>
                                     <option value="nco" {% if archive_placement_target_cat == 'nco' or archive_placement_target_cat == 'ncos' %}selected{% endif %}>ضباط صف</option>
+                                    <option value="soldier" {% if archive_placement_target_cat == 'soldier' or archive_placement_target_cat == 'soldiers' %}selected{% endif %}>جنود</option>
                                     <option value="joint" {% if archive_placement_target_cat == 'joint' or archive_placement_target_cat == 'mixed' %}selected{% endif %}>مشتركة</option>
                                     <option value="civilian" {% if archive_placement_target_cat == 'civilian' or archive_placement_target_cat == 'civilians' %}selected{% endif %}>مدنيين</option>
                                 </select>
@@ -795,6 +814,10 @@
                                             <i class="bi bi-award-fill me-1"></i> امتحانات ضباط الصف
                                             <span class="badge {% if archive_placement_target_cat == 'nco' or archive_placement_target_cat == 'ncos' %}bg-dark text-white{% else %}bg-warning text-dark{% endif %} rounded-pill ms-1">{{ archive_placement_counts.nco }}</span>
                                         </button>
+                                        <button type="button" class="btn btn-sm {% if archive_placement_target_cat == 'soldier' or archive_placement_target_cat == 'soldiers' %}btn-success active text-white{% else %}btn-light border text-success{% endif %} rounded-pill px-3 fw-bold archive-placement-target-btn" onclick="filterArchivePlacementByTargetCat('soldier', this)">
+                                            <i class="bi bi-person-fill-check me-1"></i> امتحانات الجنود
+                                            <span class="badge {% if archive_placement_target_cat == 'soldier' or archive_placement_target_cat == 'soldiers' %}bg-white text-success{% else %}bg-success text-white{% endif %} rounded-pill ms-1">{{ archive_placement_counts.soldier }}</span>
+                                        </button>
                                         <button type="button" class="btn btn-sm {% if archive_placement_target_cat == 'joint' or archive_placement_target_cat == 'mixed' %}btn-info active text-white{% else %}btn-light border text-info-emphasis{% endif %} rounded-pill px-3 fw-bold archive-placement-target-btn" onclick="filterArchivePlacementByTargetCat('joint', this)">
                                             <i class="bi bi-shuffle me-1"></i> امتحانات مشتركة
                                             <span class="badge {% if archive_placement_target_cat == 'joint' or archive_placement_target_cat == 'mixed' %}bg-white text-dark{% else %}bg-info text-white{% endif %} rounded-pill ms-1">{{ archive_placement_counts.joint }}</span>
@@ -840,6 +863,7 @@
                                     <option value="">جميع فئات الدارسين</option>
                                     <option value="officer" {% if archive_target_cat == 'officer' %}selected{% endif %}>ضباط</option>
                                     <option value="nco" {% if archive_target_cat == 'nco' %}selected{% endif %}>ضباط صف</option>
+                                    <option value="soldier" {% if archive_target_cat == 'soldier' %}selected{% endif %}>جنود</option>
                                     <option value="joint" {% if archive_target_cat == 'joint' %}selected{% endif %}>مشتركة</option>
                                     <option value="civilian" {% if archive_target_cat == 'civilian' %}selected{% endif %}>مدنيين</option>
                                 </select>
@@ -890,6 +914,10 @@
                                         <button type="button" class="btn btn-sm {% if archive_target_cat == 'nco' %}btn-warning active text-dark{% else %}btn-light border text-warning-emphasis{% endif %} rounded-pill px-3 fw-bold archive-target-btn" onclick="filterArchiveSessionsByTargetCat('nco', this)">
                                             <i class="bi bi-award-fill me-1"></i> دورات ضباط الصف
                                             <span class="badge {% if archive_target_cat == 'nco' %}bg-dark text-white{% else %}bg-warning text-dark{% endif %} rounded-pill ms-1">{{ archive_counts.nco }}</span>
+                                        </button>
+                                        <button type="button" class="btn btn-sm {% if archive_target_cat == 'soldier' %}btn-success active text-white{% else %}btn-light border text-success{% endif %} rounded-pill px-3 fw-bold archive-target-btn" onclick="filterArchiveSessionsByTargetCat('soldier', this)">
+                                            <i class="bi bi-person-fill-check me-1"></i> دورات الجنود
+                                            <span class="badge {% if archive_target_cat == 'soldier' %}bg-white text-success{% else %}bg-success text-white{% endif %} rounded-pill ms-1">{{ archive_counts.soldier }}</span>
                                         </button>
                                         <button type="button" class="btn btn-sm {% if archive_target_cat == 'joint' %}btn-info active text-white{% else %}btn-light border text-info-emphasis{% endif %} rounded-pill px-3 fw-bold archive-target-btn" onclick="filterArchiveSessionsByTargetCat('joint', this)">
                                             <i class="bi bi-shuffle me-1"></i> دورات مشتركة
@@ -1060,7 +1088,7 @@
                                         </td>
                                         <td>
                                             <div class="fw-bold text-primary fs-6">{{ session.session_code }}</div>
-                                            <span class="badge {% if session.target_category == 'officer' %}bg-primary-subtle text-primary border border-primary-subtle{% elif session.target_category == 'nco' %}bg-warning-subtle text-dark border border-warning-subtle{% elif session.target_category == 'joint' %}bg-info-subtle text-dark border border-info-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} rounded-pill px-2 py-0 mt-1 d-block" style="font-size: 0.72rem; width: fit-content;">
+                                            <span class="badge {% if session.target_category == 'officer' %}bg-primary-subtle text-primary border border-primary-subtle{% elif session.target_category == 'nco' %}bg-warning-subtle text-dark border border-warning-subtle{% elif session.target_category == 'soldier' %}bg-success-subtle text-success border border-success-subtle{% elif session.target_category == 'joint' %}bg-info-subtle text-dark border border-info-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} rounded-pill px-2 py-0 mt-1 d-block" style="font-size: 0.72rem; width: fit-content;">
                                                 {{ session.get_target_category_display }}
                                             </span>
                                         </td>
@@ -1281,7 +1309,7 @@
                     </div>
 
                     <!-- الخيار 3: أمر التحرك الرسمي -->
-                    <div class="col-12">
+                    <div class="col-12" id="certLinkMovementCol">
                         <a href="#" id="certLinkMovement" target="_blank" class="card border-2 border-info text-decoration-none shadow-sm rounded-3 p-3 d-flex flex-row align-items-center justify-content-between bg-white text-dark hover-shadow">
                             <div class="d-flex align-items-center gap-3">
                                 <div class="bg-info text-white p-3 rounded-3 fs-3 d-flex align-items-center justify-content-center" style="width: 55px; height: 55px;">
@@ -1345,7 +1373,9 @@
             document.getElementById('modalTraineeHeader').textContent = `السجل التدريبي: ${data.rank} / ${data.name}`;
             document.getElementById('modalTraineeName').textContent = `${data.rank} / ${data.name}`;
             document.getElementById('modalTraineeNumber').textContent = data.military_number;
-            document.getElementById('modalTraineeUnitForce').textContent = `${data.unit} (${data.force})`;
+            document.getElementById('modalTraineeUnitForce').textContent = (data.category === 'civilian' || (!data.unit && !data.force))
+                ? (data.category_display || 'مدني')
+                : `${data.unit || ''} (${data.force || ''})`;
             document.getElementById('modalTraineeCategory').textContent = data.category_display;
             document.getElementById('modalCoursesCount').textContent = `${data.total_courses} دورة`;
             document.getElementById('modalFullTranscriptBtn').href = data.full_transcript_url;
@@ -1401,11 +1431,12 @@
     function filterArchiveGradesTable() {
         const input = document.getElementById('archiveGradeSearchInput');
         if (!input) return;
-        const filter = input.value.toLowerCase().trim();
+        const filter = input.value.trim();
         const rows = document.querySelectorAll('#archiveGradesTable tbody tr.student-row');
         rows.forEach(row => {
-            const text = (row.getAttribute('data-search') || '').toLowerCase();
-            row.style.display = text.includes(filter) ? '' : 'none';
+            const text = row.getAttribute('data-search') || '';
+            const matched = window.SmartSearch ? window.SmartSearch.matches(text, filter) : text.toLowerCase().includes(filter.toLowerCase());
+            row.style.display = matched ? '' : 'none';
         });
     }
 
@@ -1432,7 +1463,7 @@
         const container = document.getElementById('sessionTargetCatBtnGroup');
         if (container) {
             container.querySelectorAll('button').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-info', 'text-white');
+                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-success', 'btn-info', 'text-white');
                 b.classList.add('btn-light', 'border');
             });
             if (btn) {
@@ -1441,6 +1472,7 @@
                 if (cat === 'all') btn.classList.add('btn-dark', 'text-white');
                 else if (cat === 'officer') btn.classList.add('btn-primary', 'text-white');
                 else if (cat === 'nco') btn.classList.add('btn-warning', 'text-dark');
+                else if (cat === 'soldier') btn.classList.add('btn-success', 'text-white');
                 else if (cat === 'joint') btn.classList.add('btn-info', 'text-white');
                 else if (cat === 'civilian') btn.classList.add('text-white');
             }
@@ -1490,7 +1522,7 @@
         const container = document.getElementById('archiveTargetCatBtnGroup');
         if (container) {
             container.querySelectorAll('button').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-info', 'text-white');
+                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-success', 'btn-info', 'text-white');
                 b.classList.add('btn-light', 'border');
             });
             if (btn) {
@@ -1499,6 +1531,7 @@
                 if (cat === 'all') btn.classList.add('btn-dark', 'text-white');
                 else if (cat === 'officer') btn.classList.add('btn-primary', 'text-white');
                 else if (cat === 'nco') btn.classList.add('btn-warning', 'text-dark');
+                else if (cat === 'soldier') btn.classList.add('btn-success', 'text-white');
                 else if (cat === 'joint') btn.classList.add('btn-info', 'text-white');
                 else if (cat === 'civilian') btn.classList.add('text-white');
             }
@@ -1550,7 +1583,7 @@
         const container = document.getElementById('placementTargetCatBtnGroup');
         if (container) {
             container.querySelectorAll('button').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-info', 'text-white');
+                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-success', 'btn-info', 'text-white');
                 b.classList.add('btn-light', 'border');
             });
             if (btn) {
@@ -1559,6 +1592,7 @@
                 if (cat === 'all') btn.classList.add('btn-dark', 'text-white');
                 else if (cat === 'officer' || cat === 'officers') btn.classList.add('btn-primary', 'text-white');
                 else if (cat === 'nco' || cat === 'ncos') btn.classList.add('btn-warning', 'text-dark');
+                else if (cat === 'soldier' || cat === 'soldiers') btn.classList.add('btn-success', 'text-white');
                 else if (cat === 'joint' || cat === 'mixed') btn.classList.add('btn-info', 'text-white');
                 else if (cat === 'civilian' || cat === 'civilians') btn.classList.add('text-white');
             }
@@ -1576,6 +1610,7 @@
             const match = (cat === 'all') ||
                           ((cat === 'officer' || cat === 'officers') && (rowCat === 'officers' || rowCat === 'officer')) ||
                           ((cat === 'nco' || cat === 'ncos') && (rowCat === 'ncos' || rowCat === 'nco')) ||
+                          ((cat === 'soldier' || cat === 'soldiers') && (rowCat === 'soldiers' || rowCat === 'soldier')) ||
                           ((cat === 'joint' || cat === 'mixed') && (rowCat === 'mixed' || rowCat === 'joint')) ||
                           ((cat === 'civilian' || cat === 'civilians') && (rowCat === 'civilians' || rowCat === 'civilian'));
             if (match) {
@@ -1614,7 +1649,7 @@
         const container = document.getElementById('archivePlacementTargetCatBtnGroup');
         if (container) {
             container.querySelectorAll('button').forEach(b => {
-                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-info', 'text-white');
+                b.classList.remove('active', 'btn-dark', 'btn-primary', 'btn-warning', 'btn-success', 'btn-info', 'text-white');
                 b.classList.add('btn-light', 'border');
             });
             if (btn) {
@@ -1623,6 +1658,7 @@
                 if (cat === 'all') btn.classList.add('btn-dark', 'text-white');
                 else if (cat === 'officer' || cat === 'officers') btn.classList.add('btn-primary', 'text-white');
                 else if (cat === 'nco' || cat === 'ncos') btn.classList.add('btn-warning', 'text-dark');
+                else if (cat === 'soldier' || cat === 'soldiers') btn.classList.add('btn-success', 'text-white');
                 else if (cat === 'joint' || cat === 'mixed') btn.classList.add('btn-info', 'text-white');
                 else if (cat === 'civilian' || cat === 'civilians') btn.classList.add('text-white');
             }
@@ -1640,6 +1676,7 @@
             const match = (cat === 'all') ||
                           ((cat === 'officer' || cat === 'officers') && (rowCat === 'officers' || rowCat === 'officer')) ||
                           ((cat === 'nco' || cat === 'ncos') && (rowCat === 'ncos' || rowCat === 'nco')) ||
+                          ((cat === 'soldier' || cat === 'soldiers') && (rowCat === 'soldiers' || rowCat === 'soldier')) ||
                           ((cat === 'joint' || cat === 'mixed') && (rowCat === 'mixed' || rowCat === 'joint')) ||
                           ((cat === 'civilian' || cat === 'civilians') && (rowCat === 'civilians' || rowCat === 'civilian'));
             if (match) {
@@ -1706,7 +1743,8 @@
 
         const infoEl = document.getElementById('certModalStudentInfo');
         if (infoEl) {
-            infoEl.innerHTML = `<strong>${rank || ''} / ${name || ''}</strong> <span class="text-muted small ms-2">(النمرة: ${num || ''} | الوحدة: ${unit || ''} | التقدير: <span class="badge bg-success">${grade || ''}</span>)</span>`;
+            const unitPart = unit ? ` | الوحدة: ${unit}` : '';
+            infoEl.innerHTML = `<strong>${rank || 'مدني'} / ${name || ''}</strong> <span class="text-muted small ms-2">(النمرة: ${num || ''}${unitPart} | التقدير: <span class="badge bg-success">${grade || ''}</span>)</span>`;
         }
         const linkOfficial = document.getElementById('certLinkOfficial');
         if (linkOfficial) linkOfficial.href = officialUrl;
@@ -1715,7 +1753,11 @@
         if (linkBasic) linkBasic.href = detailUrl;
 
         const linkMovement = document.getElementById('certLinkMovement');
-        if (linkMovement && movementUrl) linkMovement.href = movementUrl;
+        const linkMovementCol = document.getElementById('certLinkMovementCol');
+        if (linkMovementCol) {
+            linkMovementCol.style.display = movementUrl ? '' : 'none';
+        }
+        if (linkMovement) linkMovement.href = movementUrl || '#';
 
         const modalEl = document.getElementById('certChoiceModal');
         if (modalEl) {

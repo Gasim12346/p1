@@ -18,6 +18,7 @@ phone_10_digits_validator = RegexValidator(
 class TraineeCategory(models.TextChoices):
     OFFICER = 'officer', 'ضباط'
     NCO = 'nco', 'ضباط صف'
+    SOLDIER = 'soldier', 'جنود'
     CIVILIAN = 'civilian', 'مدنيين'
 
 

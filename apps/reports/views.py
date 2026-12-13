@@ -269,6 +269,7 @@ def admin_report_print_view(request):
         trainees_total = enrollments_qs.values('trainee_id').distinct().count()
         trainees_officers = enrollments_qs.filter(trainee__category=TraineeCategory.OFFICER).values('trainee_id').distinct().count()
         trainees_ncos = enrollments_qs.filter(trainee__category=TraineeCategory.NCO).values('trainee_id').distinct().count()
+        trainees_soldiers = enrollments_qs.filter(trainee__category=TraineeCategory.SOLDIER).values('trainee_id').distinct().count()
         trainees_civilians = enrollments_qs.filter(trainee__category=TraineeCategory.CIVILIAN).values('trainee_id').distinct().count()
 
         courses_total = enrollments_qs.values('session__course_id').distinct().count()
@@ -321,6 +322,7 @@ def admin_report_print_view(request):
             trainees_total = inst_enrollments.values('trainee_id').distinct().count()
             trainees_officers = inst_enrollments.filter(trainee__category=TraineeCategory.OFFICER).values('trainee_id').distinct().count()
             trainees_ncos = inst_enrollments.filter(trainee__category=TraineeCategory.NCO).values('trainee_id').distinct().count()
+            trainees_soldiers = inst_enrollments.filter(trainee__category=TraineeCategory.SOLDIER).values('trainee_id').distinct().count()
             trainees_civilians = inst_enrollments.filter(trainee__category=TraineeCategory.CIVILIAN).values('trainee_id').distinct().count()
 
             courses_total = Course.objects.filter(institute=request.institute).count()
@@ -355,6 +357,7 @@ def admin_report_print_view(request):
             trainees_total = Trainee.objects.count()
             trainees_officers = Trainee.objects.filter(category=TraineeCategory.OFFICER).count()
             trainees_ncos = Trainee.objects.filter(category=TraineeCategory.NCO).count()
+            trainees_soldiers = Trainee.objects.filter(category=TraineeCategory.SOLDIER).count()
             trainees_civilians = Trainee.objects.filter(category=TraineeCategory.CIVILIAN).count()
 
             courses_total = Course.objects.count()
@@ -413,6 +416,7 @@ def admin_report_print_view(request):
         'trainees_total': trainees_total,
         'trainees_officers': trainees_officers,
         'trainees_ncos': trainees_ncos,
+        'trainees_soldiers': trainees_soldiers,
         'trainees_civilians': trainees_civilians,
         'courses_total': courses_total,
         'sessions_count': sessions_count,
@@ -554,9 +558,21 @@ def reports_hub_view(request):
     if request.institute:
         placement_qs = placement_qs.filter(institute=request.institute)
 
-    placement_purposes = sorted([p for p in placement_qs.exclude(purpose='').values_list('purpose', flat=True).distinct() if p])
-    placement_sources = sorted([s for s in placement_qs.exclude(source_entity='').values_list('source_entity', flat=True).distinct() if s])
-    placement_years = sorted(list(placement_qs.values_list('year', flat=True).distinct()), reverse=True)
+    # إزالة الترتيب الافتراضي للنموذج (.order_by()) حتى لا يدخل internal_order_number في استعلام DISTINCT ويسبب تكراراً
+    placement_purposes = sorted({
+        p.strip()
+        for p in placement_qs.order_by().exclude(purpose='').values_list('purpose', flat=True).distinct()
+        if p and p.strip()
+    })
+    placement_sources = sorted({
+        s.strip()
+        for s in placement_qs.order_by().exclude(source_entity='').values_list('source_entity', flat=True).distinct()
+        if s and s.strip()
+    })
+    placement_years = sorted(
+        {y for y in placement_qs.order_by().values_list('year', flat=True).distinct() if y is not None},
+        reverse=True,
+    )
 
     # جلب بيانات التقرير المفلترة مع عزل بيانات المعهد
     report_data = get_report_data(request.GET, institute=request.institute)

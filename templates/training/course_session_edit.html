@@ -8,7 +8,7 @@
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb mb-3">
                 <li class="breadcrumb-item"><a href="{% url 'training:home' %}" class="text-decoration-none">الرئيسية</a></li>
-                <li class="breadcrumb-item"><a href="{% url 'training:course_sessions' %}" class="text-decoration-none">الدورة التي تدرس</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'training:course_sessions' %}" class="text-decoration-none">انعقاد الدورات</a></li>
                 <li class="breadcrumb-item active" aria-current="page">تعديل بيانات الانعقاد</li>
             </ol>
         </nav>
@@ -53,12 +53,12 @@
                             {{ form.end_date }}
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="editSessionMovDateCol">
                             <label class="form-label fw-bold text-dark">تاريخ أمر التحرك <span class="text-danger">*</span></label>
                             {{ form.movement_order_date }}
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="editSessionMovFileCol">
                             <label class="form-label fw-bold text-dark">صورة scan لأمر التحرك</label>
                             {{ form.movement_order_file }}
                             {% if session.movement_order_file %}
@@ -106,6 +106,20 @@
 document.addEventListener('DOMContentLoaded', function() {
     const startInput = document.querySelector('input[name="start_date"]');
     const endInput = document.querySelector('input[name="end_date"]');
+    const targetCatSelect = document.querySelector('select[name="target_category"]');
+    const movDateCol = document.getElementById('editSessionMovDateCol');
+    const movFileCol = document.getElementById('editSessionMovFileCol');
+
+    function toggleMovementOrderCols() {
+        if (!targetCatSelect) return;
+        const isCiv = (targetCatSelect.value === 'civilian');
+        if (movDateCol) movDateCol.style.display = isCiv ? 'none' : '';
+        if (movFileCol) movFileCol.style.display = isCiv ? 'none' : '';
+    }
+    if (targetCatSelect) {
+        toggleMovementOrderCols();
+        targetCatSelect.addEventListener('change', toggleMovementOrderCols);
+    }
     
     function updateEndMin() {
         if (!startInput || !endInput) return;

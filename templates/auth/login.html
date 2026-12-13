@@ -10,10 +10,8 @@
     <link rel="stylesheet" href="{% static 'css/bootstrap.rtl.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/bootstrap-icons.min.css' %}">
 
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Local Cairo Font -->
+    <link rel="stylesheet" href="{% static 'css/cairo-local.css' %}">
 
     <style>
         :root {
@@ -21,6 +19,8 @@
             --primary-accent: {{ system_settings.primary_accent|default:"#1e3a8a" }};
             --brand-blue: {{ system_settings.brand_blue|default:"#2563eb" }};
             --gold-accent: {{ system_settings.gold_accent|default:"#d97706" }};
+            --mouse-x: 50%;
+            --mouse-y: 50%;
         }
 
         * {
@@ -39,20 +39,62 @@
             color: #ffffff;
         }
 
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 1;
+            transition: opacity 0.35s ease;
+            background: radial-gradient(
+                600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+                rgba(59, 130, 246, 0.15),
+                rgba(37, 99, 235, 0.06) 40%,
+                transparent 70%
+            );
+        }
+
+        body.card-hovered::before {
+            opacity: 0;
+        }
+
+        #bg-rings-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
         .login-card {
+            position: relative;
+            z-index: 1;
             background: #ffffff;
             border-radius: 24px;
             box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
-            max-width: 440px;
+            max-width: 580px;
+            min-height: 560px;
             width: 100%;
+            display: flex;
+            flex-direction: column;
             overflow: hidden;
             border: 1px solid rgba(255, 255, 255, 0.15);
             color: #1e293b;
         }
 
+        .login-card > .p-4 {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 2.25rem 2rem !important;
+        }
+
         .login-header-banner {
             background: linear-gradient(135deg, var(--primary-navy) 0%, var(--primary-accent) 100%);
-            padding: 2.25rem 1.5rem 1.75rem 1.5rem;
+            padding: 2.75rem 1.75rem 2.25rem 1.75rem;
             text-align: center;
             color: #ffffff;
         }
@@ -101,6 +143,7 @@
             }
             .login-card {
                 border-radius: 18px;
+                min-height: auto;
             }
             .login-header-banner {
                 padding: 1.5rem 1rem 1.25rem 1rem;
@@ -120,6 +163,8 @@
     </style>
 </head>
 <body>
+
+    <canvas id="bg-rings-canvas" aria-hidden="true"></canvas>
 
     <!-- Standalone Login Card (No Navbar, No Sidebar, No Main System Links) -->
     <div class="login-card">
@@ -199,29 +244,13 @@
                     </button>
                 </div>
 
-                <!-- Quick Demo Login Button -->
-                <div class="mb-3">
-                    <button type="button" class="btn btn-outline-primary btn-sm rounded-pill w-100 py-2 fw-bold d-flex align-items-center justify-content-center gap-2" onclick="quickAdminLogin()">
-                        <i class="bi bi-lightning-charge-fill text-warning"></i>
-                        <span>دخول فوري بحساب الأدمن (ضغطة واحدة بدون كتابة)</span>
-                    </button>
-                </div>
+         
             </form>
 
-            <!-- Link to Super Admin Portal -->
-            <div class="text-center pt-3 border-top mt-3">
-                <a href="{% url 'training:super_admin_login' %}" class="btn btn-sm btn-outline-dark rounded-pill px-3 py-1 fw-bold small text-decoration-none d-inline-flex align-items-center gap-1">
-                    <i class="bi bi-motherboard text-warning"></i>
-                    <span>بوابة السوبر أدمن المركزية</span>
-                </a>
-            </div>
+   
         </div>
 
-        <!-- Footer -->
-        <div class="text-center py-3 bg-light border-top text-muted small">
-            <i class="bi bi-shield-check text-success me-1"></i>
-            نظام محمي ومشفر وفق المعايير الإدارية المعتمدة
-        </div>
+      
 
     </div>
 
@@ -278,6 +307,216 @@
                 startDismissTimer();
             });
         });
+
+        // Soft background glow following mouse cursor
+        let targetX = window.innerWidth / 2;
+        let targetY = window.innerHeight / 2;
+        let currentX = targetX;
+        let currentY = targetY;
+        let animFrameId = null;
+
+        function updateGlowPosition() {
+            const dx = targetX - currentX;
+            const dy = targetY - currentY;
+
+            if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+                currentX = targetX;
+                currentY = targetY;
+                document.documentElement.style.setProperty('--mouse-x', currentX + 'px');
+                document.documentElement.style.setProperty('--mouse-y', currentY + 'px');
+                animFrameId = null;
+                return;
+            }
+
+            currentX += dx * 0.15;
+            currentY += dy * 0.15;
+            document.documentElement.style.setProperty('--mouse-x', currentX + 'px');
+            document.documentElement.style.setProperty('--mouse-y', currentY + 'px');
+            animFrameId = requestAnimationFrame(updateGlowPosition);
+        }
+
+        const loginCard = document.querySelector('.login-card');
+        let isOverCard = false;
+
+        if (loginCard) {
+            loginCard.addEventListener('mouseenter', function() {
+                isOverCard = true;
+                document.body.classList.add('card-hovered');
+            });
+
+            loginCard.addEventListener('mouseleave', function() {
+                isOverCard = false;
+                document.body.classList.remove('card-hovered');
+            });
+        }
+
+        document.addEventListener('mousemove', function(e) {
+            const overCardNow = !!(loginCard && e.target && e.target.closest && e.target.closest('.login-card'));
+            if (overCardNow !== isOverCard) {
+                isOverCard = overCardNow;
+                document.body.classList.toggle('card-hovered', isOverCard);
+            }
+
+            if (isOverCard) return;
+
+            targetX = e.clientX;
+            targetY = e.clientY;
+            if (!animFrameId) {
+                animFrameId = requestAnimationFrame(updateGlowPosition);
+            }
+        });
+
+        // Animated background rings attracted to the cursor
+        const canvas = document.getElementById('bg-rings-canvas');
+        if (canvas && canvas.getContext) {
+            const ctx = canvas.getContext('2d');
+            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            let pointer = { x: width / 2, y: height / 2, smoothX: width / 2, smoothY: height / 2, active: false, strength: 0 };
+
+            function resizeCanvas() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = width * dpr;
+                canvas.height = height * dpr;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            const ringCount = 55;
+            const rings = [];
+            for (let i = 0; i < ringCount; i++) {
+                const baseRx = Math.random();
+                const baseRy = Math.random();
+                rings.push({
+                    baseRx: baseRx,
+                    baseRy: baseRy,
+                    x: baseRx * width,
+                    y: baseRy * height,
+                    vx: 0,
+                    vy: 0,
+                    radius: 8 + Math.random() * 24,
+                    lineWidth: 0.85 + Math.random() * 0.85,
+                    alpha: 0.08 + Math.random() * 0.14,
+                    highlight: 0,
+                    phase: Math.random() * Math.PI * 2,
+                    driftSpeed: 0.00035 + Math.random() * 0.00055,
+                    driftRange: 14 + Math.random() * 22,
+                    attractionWeight: 0.4 + Math.random() * 0.45
+                });
+            }
+
+            document.addEventListener('mousemove', function(e) {
+                if (isOverCard) {
+                    pointer.active = false;
+                    return;
+                }
+                pointer.x = e.clientX;
+                pointer.y = e.clientY;
+                pointer.active = true;
+            });
+
+            if (loginCard) {
+                loginCard.addEventListener('mouseenter', function() {
+                    pointer.active = false;
+                });
+            }
+
+            document.addEventListener('mouseleave', function() {
+                pointer.active = false;
+            });
+
+            let lastTime = performance.now();
+
+            function drawRings(time) {
+                const dt = Math.min((time - lastTime) / 16.667, 2.5);
+                lastTime = time;
+
+                const pointerEase = 1 - Math.pow(1 - 0.14, dt);
+                pointer.smoothX += (pointer.x - pointer.smoothX) * pointerEase;
+                pointer.smoothY += (pointer.y - pointer.smoothY) * pointerEase;
+                pointer.strength += ((pointer.active ? 1 : 0) - pointer.strength) * (1 - Math.pow(1 - 0.08, dt));
+
+                ctx.clearRect(0, 0, width, height);
+
+                const maxDist = Math.max(width, height) * 0.5;
+                const spring = 0.028 * dt;
+                const damping = Math.pow(0.88, dt);
+                const highlightEase = 1 - Math.pow(1 - 0.1, dt);
+
+                for (let i = 0; i < rings.length; i++) {
+                    const r = rings[i];
+                    const homeX = r.baseRx * width + Math.cos(time * r.driftSpeed + r.phase) * r.driftRange;
+                    const homeY = r.baseRy * height + Math.sin(time * r.driftSpeed * 1.15 + r.phase) * r.driftRange;
+
+                    let desiredX = homeX;
+                    let desiredY = homeY;
+                    let targetHighlight = 0;
+
+                    if (pointer.strength > 0.005) {
+                        const dx = pointer.smoothX - homeX;
+                        const dy = pointer.smoothY - homeY;
+                        const dist = Math.hypot(dx, dy);
+
+                        if (dist < maxDist && dist > 1) {
+                            const pull = Math.pow(1 - dist / maxDist, 1.5) * r.attractionWeight * pointer.strength;
+                            desiredX = homeX + dx * pull;
+                            desiredY = homeY + dy * pull;
+                            targetHighlight = pull;
+                        }
+                    }
+
+                    if (prefersReducedMotion) {
+                        r.x = homeX;
+                        r.y = homeY;
+                        r.highlight = 0;
+                    } else {
+                        r.vx = (r.vx + (desiredX - r.x) * spring) * damping;
+                        r.vy = (r.vy + (desiredY - r.y) * spring) * damping;
+                        r.x += r.vx * dt;
+                        r.y += r.vy * dt;
+                        r.highlight += (targetHighlight - r.highlight) * highlightEase;
+                    }
+
+                    const pulseRadius = r.radius + Math.sin(time * 0.0012 + r.phase) * 1.8;
+                    const glowIntensity = Math.min(1, r.highlight * 1.65);
+                    const strokeAlpha = Math.min(0.9, r.alpha + glowIntensity * 0.65);
+
+                    const red = Math.round(96 + glowIntensity * 110);
+                    const green = Math.round(165 + glowIntensity * 72);
+                    const blue = 250;
+
+                    ctx.save();
+                    if (glowIntensity > 0.02) {
+                        ctx.shadowColor = 'rgba(96, 165, 250, ' + (glowIntensity * 0.9).toFixed(3) + ')';
+                        ctx.shadowBlur = 6 + glowIntensity * 18;
+                    }
+
+                    ctx.beginPath();
+                    ctx.arc(r.x, r.y, pulseRadius, 0, Math.PI * 2);
+                    if (glowIntensity > 0.04) {
+                        ctx.fillStyle = 'rgba(59, 130, 246, ' + (glowIntensity * 0.09).toFixed(3) + ')';
+                        ctx.fill();
+                    }
+                    ctx.strokeStyle = 'rgba(' + red + ', ' + green + ', ' + blue + ', ' + strokeAlpha.toFixed(3) + ')';
+                    ctx.lineWidth = r.lineWidth + glowIntensity * 0.75;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                if (!prefersReducedMotion) {
+                    requestAnimationFrame(drawRings);
+                }
+            }
+
+            requestAnimationFrame(drawRings);
+        }
     });
     </script>
 </body>

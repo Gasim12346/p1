@@ -12,10 +12,8 @@
     <!-- Local Bootstrap Icons -->
     <link rel="stylesheet" href="{% static 'css/bootstrap-icons.min.css' %}">
 
-    <!-- Google Fonts - Cairo (Optional Online) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <!-- Local Cairo Font -->
+    <link rel="stylesheet" href="{% static 'css/cairo-local.css' %}">
 
     <!-- Custom System Styles -->
     <style>
@@ -821,6 +819,7 @@
 
         .badge-officer { background-color: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; font-weight: 700; }
         .badge-nco { background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a; font-weight: 700; }
+        .badge-soldier { background-color: #dcfce7; color: #166534; border: 1px solid #bbf7d0; font-weight: 700; }
         .badge-civilian { background-color: #f3e8ff; color: #6b21a8; border: 1px solid #e9d5ff; font-weight: 700; }
 
         .badge-grade-a { background: #dcfce7; color: #15803d; font-weight: 800; border: 1px solid #bbf7d0; }
@@ -975,7 +974,11 @@
             color: #0284c7 !important;
         }
     </style>
+    <script>
+        (function(){try{var t=localStorage.getItem('system_theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-bs-theme',t);}}catch(e){}})();
+    </script>
     {% block extra_css %}{% endblock %}
+    {% include 'includes/theme_css.html' %}
 </head>
 <body>
 
@@ -1025,6 +1028,11 @@
                             <span class="live-dot"></span>
                             <span class="text-white small fw-bold" id="liveClock">التاريخ: 2026</span>
                         </div>
+
+                        <button type="button" class="btn-theme-toggle" data-theme-toggle onclick="toggleSystemTheme()" title="التبديل بين الوضع الليلي والنهاري" aria-pressed="false">
+                            <i class="bi bi-moon-stars-fill theme-toggle-icon theme-icon-moon"></i>
+                            <span class="theme-toggle-label d-none d-sm-inline">الوضع الليلي</span>
+                        </button>
                         
                         {% if is_super_admin %}
                             <a href="{% url 'training:super_admin_dashboard' %}" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 py-1 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap" title="الانتقال إلى لوحة تحكم السوبر أدمن المركزية">
@@ -1171,10 +1179,10 @@
                     {% endif %}
 
                     {% if user_perms.sessions.view %}
-                        <!-- 4. الدورة التي تدرس -->
-                        <a href="{% url 'training:course_sessions' %}" class="sidebar-nav-link {% if 'session' in request.resolver_match.url_name and 'result' not in request.resolver_match.url_name and 'sheet' not in request.resolver_match.url_name %}active{% endif %}" title="الدورة التي تدرس (الانعقاد والدارسون)">
+                        <!-- 4. انعقاد الدورات -->
+                        <a href="{% url 'training:course_sessions' %}" class="sidebar-nav-link {% if 'session' in request.resolver_match.url_name and 'result' not in request.resolver_match.url_name and 'sheet' not in request.resolver_match.url_name %}active{% endif %}" title="انعقاد الدورات (الانعقاد والدارسون)">
                             <i class="bi bi-diagram-3-fill"></i>
-                            <span>الدورة التي تدرس</span>
+                            <span>انعقاد الدورات</span>
                         </a>
                     {% endif %}
 
@@ -1242,7 +1250,7 @@
                                 {% if 'trainee' in request.resolver_match.url_name %}
                                     <i class="bi bi-people-fill text-primary me-1"></i> الدارسين
                                 {% elif 'session' in request.resolver_match.url_name and 'result' not in request.resolver_match.url_name and 'sheet' not in request.resolver_match.url_name %}
-                                    <i class="bi bi-diagram-3-fill text-primary me-1"></i> الدورة التي تدرس
+                                    <i class="bi bi-diagram-3-fill text-primary me-1"></i> انعقاد الدورات
                                 {% elif 'placement' in request.resolver_match.url_name or 'special' in request.resolver_match.url_name %}
                                     <i class="bi bi-clipboard2-check-fill text-primary me-1"></i> امتحانات تحديد المستوى
                                 {% elif 'course' in request.resolver_match.url_name or 'subject' in request.resolver_match.url_name %}
@@ -1265,6 +1273,11 @@
                             <span class="live-dot"></span>
                             <span id="topbarLiveClock">التاريخ: 2026</span>
                         </div>
+
+                        <button type="button" class="btn-theme-toggle btn-theme-toggle-surface" data-theme-toggle onclick="toggleSystemTheme()" title="التبديل بين الوضع الليلي والنهاري" aria-pressed="false">
+                            <i class="bi bi-moon-stars-fill theme-toggle-icon theme-icon-moon"></i>
+                            <span class="theme-toggle-label d-none d-md-inline">الوضع الليلي</span>
+                        </button>
 
                         {% if is_super_admin %}
                             <a href="{% url 'training:super_admin_dashboard' %}" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3 py-1 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap" title="الانتقال إلى لوحة تحكم السوبر أدمن المركزية">
@@ -1422,6 +1435,9 @@
             document.write('<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"><\/script>');
         }
     </script>
+
+    <!-- Global Smart Search Engine -->
+    <script src="{% static 'js/smart-search.js' %}"></script>
     
     <script>
         // Update live time across clocks
@@ -1532,6 +1548,18 @@
             });
         });
     </script>
+    {% if user.is_authenticated %}
+    {{ active_lookups|json_script:"active-lookups-data" }}
+    <script>
+        window.getActiveLookups = function () {
+            try {
+                const el = document.getElementById('active-lookups-data');
+                return el ? JSON.parse(el.textContent || '{}') : {};
+            } catch (e) { return {}; }
+        };
+    </script>
+    {% endif %}
+    {% include 'includes/theme_js.html' %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

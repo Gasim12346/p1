@@ -7,6 +7,7 @@ urlpatterns = [
     path('', views.home_view, name='home'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('change-password-required/', views.force_password_change_view, name='force_password_change'),
 
     # إدارة السوبر أدمن المركزية
     path('super-admin/login/', views.super_admin_login_view, name='super_admin_login'),
@@ -40,6 +41,15 @@ urlpatterns = [
 
     # سجل النشاط والعمليات
     path('admin-portal/activity-log/clear/', views.admin_clear_activity_logs_view, name='admin_clear_activity_logs'),
+
+    # إدارة القوائم المرجعية (Master-Detail)
+    path('admin-portal/api/lookups/masters/', views.api_lookup_masters_view, name='api_lookup_masters'),
+    path('admin-portal/api/lookups/masters/create/', views.api_lookup_master_create_view, name='api_lookup_master_create'),
+    path('admin-portal/api/lookups/details/', views.api_lookup_details_view, name='api_lookup_details'),
+    path('admin-portal/api/lookups/details/create/', views.api_lookup_detail_create_view, name='api_lookup_detail_create'),
+    path('admin-portal/api/lookups/details/<int:detail_id>/update/', views.api_lookup_detail_update_view, name='api_lookup_detail_update'),
+    path('admin-portal/api/lookups/details/<int:detail_id>/toggle/', views.api_lookup_detail_toggle_view, name='api_lookup_detail_toggle'),
+    path('api/lookups/active/', views.api_active_lookups_view, name='api_active_lookups'),
 
     # منظومة النسخ الاحتياطي والاستعادة والتصدير المخصص
     path('admin-portal/backups/api/list/', backup_views.admin_backup_list_api_view, name='admin_backup_list_api'),

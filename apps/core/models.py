@@ -3,8 +3,9 @@ from django.db import models
 from django.utils import timezone
 from django.core.validators import RegexValidator
 from django.contrib.auth.models import User
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
+from django.core.cache import cache
 
 # قيد إلزامي: رقم الهاتف يتكون من 10 أرقام فقط
 phone_10_digits_validator = RegexValidator(
@@ -148,13 +149,19 @@ class SystemSettings(models.Model):
 
     @classmethod
     def get_settings(cls, institute=None):
-        """الحصول على كائن الإعدادات أو إنشاؤه بالقيم المعتمدة"""
+        """الحصول على كائن الإعدادات أو إنشاؤه بالقيم المعتمدة (مع التخزين المؤقت)"""
+        inst_id = institute.id if institute else 'default'
+        cache_key = f'core:system_settings:{inst_id}'
+        obj = cache.get(cache_key)
+        if obj is not None:
+            return obj
         if institute:
             obj, _ = cls.objects.get_or_create(institute=institute)
-            return obj
-        obj = cls.objects.filter(institute__isnull=True).first() or cls.objects.first()
-        if not obj:
-            obj = cls.objects.create(system_name='نظام تسجيل واستخراج النتائج والشهادات')
+        else:
+            obj = cls.objects.filter(institute__isnull=True).first() or cls.objects.first()
+            if not obj:
+                obj = cls.objects.create(system_name='نظام تسجيل واستخراج النتائج والشهادات')
+        cache.set(cache_key, obj, 300)
         return obj
 
     @property
@@ -265,6 +272,11 @@ class UserProfile(models.Model):
         default=dict,
         blank=True,
         verbose_name='مصفوفة الأذونات والصلاحيات الديناميكية'
+    )
+
+    must_change_password = models.BooleanField(
+        default=False,
+        verbose_name='إلزام تغيير كلمة المرور عند الدخول الأول'
     )
 
     created_at = models.DateTimeField(
@@ -742,3 +754,138 @@ def log_activity(
         import logging
         logging.getLogger('activity_logger').error(f"Error logging activity: {e}")
         return None
+
+
+class LookupGroupType(models.TextChoices):
+    """أنواع القوائم المرجعية الرئيسية-الفرعية (Master-Detail)"""
+    FORCE_UNIT = 'force_unit', 'القوات ووحداتها'
+    EXAM_PURPOSE = 'exam_purpose', 'أغراض الامتحانات وقوائمها الفرعية'
+    STATE_CITY = 'state_city', 'الولاية ومدينتها'
+
+
+class LookupMaster(models.Model):
+    """العنصر الرئيسي في القوائم المرجعية (Master)"""
+    institute = models.ForeignKey(
+        Institute,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='lookup_masters',
+        verbose_name='المعهد'
+    )
+    group_type = models.CharField(
+        max_length=30,
+        choices=LookupGroupType.choices,
+        db_index=True,
+        verbose_name='المجموعة المرجعية'
+    )
+    name = models.CharField(
+        max_length=200,
+        verbose_name='اسم العنصر الرئيسي'
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name='نشط'
+    )
+    sort_order = models.PositiveIntegerField(
+        default=0,
+        verbose_name='الترتيب'
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='تاريخ الإنشاء'
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name='تاريخ التحديث'
+    )
+
+    class Meta:
+        app_label = 'training'
+        verbose_name = 'عنصر مرجعي رئيسي'
+        verbose_name_plural = 'العناصر المرجعية الرئيسية'
+        ordering = ['group_type', 'sort_order', 'id']
+        unique_together = ('institute', 'group_type', 'name')
+        indexes = [
+            models.Index(fields=['institute', 'group_type', 'is_active']),
+        ]
+
+    def __str__(self):
+        return f"{self.get_group_type_display()} - {self.name}"
+
+
+class LookupDetail(models.Model):
+    """العنصر الفرعي التابع لعنصر رئيسي (Detail)"""
+    master = models.ForeignKey(
+        LookupMaster,
+        on_delete=models.PROTECT,
+        related_name='details',
+        verbose_name='العنصر الرئيسي'
+    )
+    name = models.CharField(
+        max_length=250,
+        verbose_name='اسم العنصر الفرعي'
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name='نشط'
+    )
+    sort_order = models.PositiveIntegerField(
+        default=0,
+        verbose_name='الترتيب'
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name='تاريخ الإنشاء'
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name='تاريخ التحديث'
+    )
+
+    class Meta:
+        app_label = 'training'
+        verbose_name = 'عنصر مرجعي فرعي'
+        verbose_name_plural = 'العناصر المرجعية الفرعية'
+        ordering = ['sort_order', 'id']
+        unique_together = ('master', 'name')
+        indexes = [
+            models.Index(fields=['master', 'is_active']),
+        ]
+
+    def __str__(self):
+        return f"{self.master.name} / {self.name}"
+
+
+def get_active_institutes_cached():
+    """إرجاع قائمة المعاهد النشطة من الذاكرة المؤقتة لتقليل استعلامات كل طلب."""
+    cached = cache.get('core:active_institutes_list')
+    if cached is None:
+        cached = list(Institute.objects.filter(is_active=True).order_by('name'))
+        cache.set('core:active_institutes_list', cached, 300)
+    return cached
+
+
+@receiver([post_save, post_delete], sender=Institute)
+def _invalidate_institute_cache(sender, instance, **kwargs):
+    cache.delete('core:active_institutes_list')
+
+
+@receiver([post_save, post_delete], sender=SystemSettings)
+def _invalidate_system_settings_cache(sender, instance, **kwargs):
+    cache.delete('core:system_settings:default')
+    if instance.institute_id:
+        cache.delete(f'core:system_settings:{instance.institute_id}')
+
+
+@receiver([post_save, post_delete], sender=LookupMaster)
+def _invalidate_lookup_master_cache(sender, instance, **kwargs):
+    inst_id = instance.institute_id if instance.institute_id else 'default'
+    cache.delete(f'core:active_lookups:{inst_id}')
+
+
+@receiver([post_save, post_delete], sender=LookupDetail)
+def _invalidate_lookup_detail_cache(sender, instance, **kwargs):
+    inst_id = instance.master.institute_id if (instance.master_id and instance.master.institute_id) else 'default'
+    cache.delete(f'core:active_lookups:{inst_id}')
+

@@ -176,11 +176,11 @@
                                     class="badge bg-primary bg-opacity-10 text-primary rounded-pill ms-auto count-badge">{{ instructors|length }}</span>
                             </button>
 
-                            <!-- 4. تصنيفات الدورات -->
+                            <!-- 4. تصنيفات الدورات والقوائم المرجعية -->
                             <button class="nav-link" id="tab-categories" data-bs-toggle="pill"
                                 data-bs-target="#pane-categories" type="button" role="tab">
                                 <i class="bi bi-tags-fill icon-tab text-info"></i>
-                                <span class="tab-title">تصنيفات الدورات</span>
+                                <span class="tab-title">التصنيفات والقوائم المرجعية</span>
                                 <span
                                     class="badge bg-info bg-opacity-10 text-primary rounded-pill ms-auto count-badge">{{ categories_total }}</span>
                             </button>
@@ -1326,6 +1326,129 @@
                                     {% endfor %}
                                 </tbody>
                             </table>
+                        </div>
+                    </div>
+
+                    <!-- ========================================================
+                         إدارة القوائم المرجعية المترابطة (Master-Detail)
+                         ======================================================== -->
+                    <div class="card border-0 shadow-sm rounded-4 mt-4" id="masterDetailLookupsCard">
+                        <div class="card-header bg-white border-bottom p-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                            <div>
+                                <h5 class="fw-bold mb-1 text-dark">
+                                    <i class="bi bi-diagram-3-fill text-primary me-2"></i>
+                                    إدارة القوائم المرجعية المترابطة (Master - Detail)
+                                </h5>
+                                <p class="text-muted small mb-0">
+                                    التحكم في العناصر الفرعية التابعة لكل عنصر رئيسي دون التأثير على بنية قاعدة البيانات أو التقارير التاريخية.
+                                </p>
+                            </div>
+                            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-3 py-2 fw-bold">
+                                <i class="bi bi-shield-check me-1"></i> حماية التقارير التاريخية مفعّلة
+                            </span>
+                        </div>
+
+                        <div class="card-body p-3 p-md-4">
+                            <!-- 1. اختيار المجموعة المرجعية -->
+                            <div class="d-flex flex-wrap gap-2 mb-3" id="lookupGroupSelector">
+                                <button type="button" class="btn btn-primary rounded-pill px-3 fw-bold lookup-group-btn active"
+                                    data-group="force_unit">
+                                    <i class="bi bi-shield-fill me-1"></i> القوات ووحداتها
+                                </button>
+                                <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-bold lookup-group-btn"
+                                    data-group="exam_purpose">
+                                    <i class="bi bi-bullseye me-1"></i> أغراض الامتحانات وقوائمها الفرعية
+                                </button>
+                                <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-bold lookup-group-btn"
+                                    data-group="state_city">
+                                    <i class="bi bi-geo-alt-fill me-1"></i> الولاية ومدينتها
+                                </button>
+                            </div>
+
+                            <!-- 2. شريط اختيار العنصر الرئيسي (Master) -->
+                            <div class="p-3 rounded-4 border bg-light bg-opacity-75 mb-3">
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-md-8">
+                                        <label for="lookupMasterSelect" class="form-label fw-bold text-dark small mb-1">
+                                            <i class="bi bi-folder2-open text-primary me-1"></i>
+                                            اختر العنصر الرئيسي (Master) لعرض عناصره الفرعية:
+                                        </label>
+                                        <select class="form-select form-select-lg rounded-3" id="lookupMasterSelect">
+                                            <option value="">-- اختر عنصراً رئيسياً --</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4 d-flex gap-2">
+                                        {% if is_admin %}
+                                        <button type="button" class="btn btn-outline-primary rounded-3 fw-bold w-100 py-2"
+                                            id="btnOpenAddMasterModal">
+                                            <i class="bi bi-plus-circle me-1"></i> إضافة عنصر رئيسي
+                                        </button>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- تنبيه التغذية الراجعة -->
+                            <div id="lookupFeedbackAlert" class="alert d-none rounded-3 py-2 px-3 small fw-bold mb-3" role="alert"></div>
+
+                            <!-- 3. رسالة الانتظار قبل اختيار عنصر رئيسي -->
+                            <div id="lookupNoMasterPlaceholder" class="text-center py-5 border rounded-4 bg-light bg-opacity-50">
+                                <i class="bi bi-diagram-2 text-primary fs-1 opacity-50 d-block mb-2"></i>
+                                <h6 class="fw-bold text-dark mb-1">لم يتم اختيار عنصر رئيسي بعد</h6>
+                                <p class="text-muted small mb-0">
+                                    يرجى اختيار عنصر رئيسي من القائمة أعلاه لجلب وعرض الجدول التفصيلي للعناصر الفرعية التابعة له فقط.
+                                </p>
+                            </div>
+
+                            <!-- 4. قسم الجدول التفصيلي (يظهر فقط بعد اختيار عنصر رئيسي) -->
+                            <div id="lookupDetailsSection" class="d-none">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="fw-bold text-dark">العناصر الفرعية التابعة لـ:</span>
+                                        <span class="badge bg-primary text-white rounded-pill px-3 py-2 fs-6" id="selectedMasterTitleBadge">-</span>
+                                        <span class="badge bg-secondary bg-opacity-10 text-dark rounded-pill px-2 py-1" id="lookupCountsBadge">0 عنصر</span>
+                                    </div>
+
+                                    {% if is_admin %}
+                                    <button type="button" class="btn btn-success rounded-pill px-4 fw-bold" id="btnOpenAddDetailModal">
+                                        <i class="bi bi-plus-lg me-1"></i> إضافة عنصر فرعي جديد
+                                    </button>
+                                    {% endif %}
+                                </div>
+
+                                <!-- أدوات البحث والتصفية داخل العناصر الفرعية -->
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-7">
+                                        <div class="input-group">
+                                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                            <input type="text" class="form-control" id="lookupDetailSearchInput"
+                                                placeholder="ابحث في العناصر الفرعية (بما فيها العناصر القديمة والمعطلة)...">
+                                        </div>
+                                    </div>
+                                    <div class="col-md-5">
+                                        <select class="form-select" id="lookupDetailStatusFilter">
+                                            <option value="all">عرض الكل (النشطة والقديمة المعطلة)</option>
+                                            <option value="active">العناصر النشطة فقط</option>
+                                            <option value="inactive">العناصر المعطلة / المؤرشفة فقط</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="table-responsive border rounded-3">
+                                    <table class="table table-hover align-middle mb-0" id="lookupDetailsTable">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th style="width: 60px;">#</th>
+                                                <th>اسم العنصر الفرعي</th>
+                                                <th class="text-center" style="width: 190px;">السجلات والتقارير المرتبطة</th>
+                                                <th class="text-center" style="width: 130px;">الحالة</th>
+                                                <th class="text-center" style="width: 170px;">الإجراءات</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="lookupDetailsTbody"></tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -4540,7 +4663,6 @@
         </div>
     </div>
 </div>
-
 <!-- نافذة رفع ملف خارجي واستعادته -->
 <div class="modal fade" id="uploadRestoreModal" tabindex="-1" aria-labelledby="uploadRestoreModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -4584,7 +4706,6 @@
         </div>
     </div>
 </div>
-
 <!-- نافذة تأكيد حذف نسخة احتياطية -->
 <div class="modal fade" id="deleteBackupModal" tabindex="-1" aria-labelledby="deleteBackupModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -4613,8 +4734,6 @@
         </div>
     </div>
 </div>
-
-
 </div> <!-- Close adminCommandTabsContent -->
 
 </div> <!-- Close Main Content Column -->
@@ -4800,7 +4919,6 @@
         </div>
     </div>
 </div>
-
 <!-- Modal: تعديل أذونات وصلاحيات المستخدم بأسلوب ويندوز (Windows Security Permissions Dialog) -->
 <div class="modal fade" id="changeRoleModal" tabindex="-1" aria-labelledby="changeRoleModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -5093,7 +5211,6 @@
         </div>
     </div>
 </div>
-
 <!-- Modal: إضافة تصنيف دورات جديد (Add Category Modal) -->
 <div class="modal fade" id="addCategoryModal" tabindex="-1" aria-labelledby="addCategoryModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -5132,6 +5249,113 @@
                         data-bs-dismiss="modal">إلغاء</button>
                     <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">
                         <i class="bi bi-check-lg me-1"></i> حفظ التصنيف
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: إضافة عنصر رئيسي جديد (Add Lookup Master) -->
+<div class="modal fade" id="addLookupMasterModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white p-3 px-4">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-folder-plus me-2"></i> إضافة عنصر رئيسي جديد
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="addLookupMasterForm">
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">المجموعة المرجعية</label>
+                        <input type="text" class="form-control bg-light fw-bold" id="addMasterGroupLabel" readonly>
+                    </div>
+                    <div class="mb-2">
+                        <label for="addMasterNameInput" class="form-label fw-bold">
+                            اسم العنصر الرئيسي <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control" id="addMasterNameInput" maxlength="200" required
+                            placeholder="أدخل الاسم الجديد...">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">
+                        <i class="bi bi-check-lg me-1"></i> حفظ العنصر الرئيسي
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: إضافة عنصر فرعي جديد (Add Lookup Detail) -->
+<div class="modal fade" id="addLookupDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-success text-white p-3 px-4">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-plus-circle me-2"></i> إضافة عنصر فرعي جديد
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="addLookupDetailForm">
+                <div class="modal-body p-4">
+                    <div class="alert alert-info py-2 px-3 small mb-3">
+                        <i class="bi bi-link-45deg me-1"></i>
+                        سيتم ربط العنصر الجديد تلقائياً بالعنصر الرئيسي:
+                        <strong id="addDetailMasterNameBadge">-</strong>
+                    </div>
+                    <div class="mb-2">
+                        <label for="addDetailNameInput" class="form-label fw-bold">
+                            اسم العنصر الفرعي <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control" id="addDetailNameInput" maxlength="250" required
+                            placeholder="أدخل اسم العنصر الفرعي...">
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold">
+                        <i class="bi bi-check-lg me-1"></i> إضافة وربط تلقائي
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: تعديل عنصر فرعي (Edit Lookup Detail) -->
+<div class="modal fade" id="editLookupDetailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-primary text-white p-3 px-4">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-pencil-square me-2"></i> تعديل عنصر فرعي
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+            </div>
+            <form id="editLookupDetailForm">
+                <input type="hidden" id="editDetailIdInput">
+                <div class="modal-body p-4">
+                    <div id="editDetailUsageWarning" class="alert alert-warning py-2 px-3 small d-none mb-3">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        هذا العنصر مرتبط بسجلات وتقارير تاريخية (<strong id="editDetailUsageCount">0</strong> سجل).
+                        تعديل الاسم هنا سيُحدّث القائمة المرجعية فقط مع بقاء التقارير القديمة سليمة.
+                    </div>
+                    <div class="mb-2">
+                        <label for="editDetailNameInput" class="form-label fw-bold">
+                            اسم العنصر الفرعي <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" class="form-control" id="editDetailNameInput" maxlength="250" required>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light p-3">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">
+                        <i class="bi bi-check-lg me-1"></i> حفظ التعديل
                     </button>
                 </div>
             </form>
@@ -5278,7 +5502,6 @@
         </div>
     </div>
 </div>
-
 <!-- Modal: تفريغ سجل النشاط والعمليات (Clear Activity Log Modal) -->
 <div class="modal fade" id="clearActivityLogModal" tabindex="-1" aria-labelledby="clearActivityLogModalLabel"
     aria-hidden="true">
@@ -5314,7 +5537,6 @@
         </div>
     </div>
 </div>
-
 </div> <!-- Close container-fluid p-0 -->
 {% endblock %}
 
@@ -5535,6 +5757,15 @@
             const finalUnit = document.getElementById('modal_inst_final_unit');
             if (customUnit && finalUnit) {
                 finalUnit.value = customUnit.value.trim();
+            }
+        }
+
+        // تحديث خريطة القوات والوحدات من القوائم المرجعية النشطة في قاعدة البيانات
+        if (window.getActiveLookups) {
+            const dbLookups = window.getActiveLookups();
+            if (dbLookups.force_unit && Object.keys(dbLookups.force_unit).length > 0) {
+                Object.keys(INSTRUCTOR_FORCE_UNITS).forEach(k => delete INSTRUCTOR_FORCE_UNITS[k]);
+                Object.assign(INSTRUCTOR_FORCE_UNITS, dbLookups.force_unit);
             }
         }
 
@@ -5875,6 +6106,15 @@
             }
 
             if (notice) notice.style.display = 'block';
+        }
+
+        // تحديث خريطة القوات والوحدات من القوائم المرجعية النشطة في قاعدة البيانات
+        if (window.getActiveLookups) {
+            const dbLookups = window.getActiveLookups();
+            if (dbLookups.force_unit && Object.keys(dbLookups.force_unit).length > 0) {
+                Object.keys(INSTRUCTOR_FORCE_UNITS).forEach(k => delete INSTRUCTOR_FORCE_UNITS[k]);
+                Object.assign(INSTRUCTOR_FORCE_UNITS, dbLookups.force_unit);
+            }
         }
 
         // إتاحة الوظائف على النطاق العام window
@@ -6221,6 +6461,15 @@
             applyForcePillColors();
             renderGradesChart(currentGradeChartType);
             renderForcesChart(currentForceChartType);
+        }
+
+        // تحديث خريطة القوات والوحدات من القوائم المرجعية النشطة في قاعدة البيانات
+        if (window.getActiveLookups) {
+            const dbLookups = window.getActiveLookups();
+            if (dbLookups.force_unit && Object.keys(dbLookups.force_unit).length > 0) {
+                Object.keys(INSTRUCTOR_FORCE_UNITS).forEach(k => delete INSTRUCTOR_FORCE_UNITS[k]);
+                Object.assign(INSTRUCTOR_FORCE_UNITS, dbLookups.force_unit);
+            }
         }
 
         // إتاحة الوظائف على النطاق العام window
@@ -7763,6 +8012,523 @@ window.switchCertPreview = function (type) {
         });
     } catch (err) {
         console.error('Error in Tabs & Controller Module:', err);
+    }
+})();
+</script>
+
+<!-- ===================================================================== -->
+<!-- [SCRIPT 7] إدارة القوائم المرجعية المترابطة (Master - Detail Lookups) -->
+<!-- ===================================================================== -->
+<script>
+(function () {
+    'use strict';
+    try {
+        document.addEventListener('DOMContentLoaded', function () {
+            const card = document.getElementById('masterDetailLookupsCard');
+            if (!card) return;
+
+            const canManage = {{ is_admin|yesno:"true,false" }};
+            const groupBtns = document.querySelectorAll('#lookupGroupSelector .lookup-group-btn');
+            const masterSelect = document.getElementById('lookupMasterSelect');
+            const feedbackAlert = document.getElementById('lookupFeedbackAlert');
+            const noMasterPlaceholder = document.getElementById('lookupNoMasterPlaceholder');
+            const detailsSection = document.getElementById('lookupDetailsSection');
+            const selectedMasterTitleBadge = document.getElementById('selectedMasterTitleBadge');
+            const lookupCountsBadge = document.getElementById('lookupCountsBadge');
+            const searchInput = document.getElementById('lookupDetailSearchInput');
+            const statusFilter = document.getElementById('lookupDetailStatusFilter');
+            const detailsTbody = document.getElementById('lookupDetailsTbody');
+
+            const btnOpenAddMasterModal = document.getElementById('btnOpenAddMasterModal');
+            const addMasterModalEl = document.getElementById('addLookupMasterModal');
+            const addMasterForm = document.getElementById('addLookupMasterForm');
+            const addMasterGroupLabel = document.getElementById('addMasterGroupLabel');
+            const addMasterNameInput = document.getElementById('addMasterNameInput');
+
+            const btnOpenAddDetailModal = document.getElementById('btnOpenAddDetailModal');
+            const addDetailModalEl = document.getElementById('addLookupDetailModal');
+            const addDetailForm = document.getElementById('addLookupDetailForm');
+            const addDetailMasterNameBadge = document.getElementById('addDetailMasterNameBadge');
+            const addDetailNameInput = document.getElementById('addDetailNameInput');
+
+            const editDetailModalEl = document.getElementById('editLookupDetailModal');
+            const editDetailForm = document.getElementById('editLookupDetailForm');
+            const editDetailIdInput = document.getElementById('editDetailIdInput');
+            const editDetailNameInput = document.getElementById('editDetailNameInput');
+            const editDetailUsageWarning = document.getElementById('editDetailUsageWarning');
+            const editDetailUsageCount = document.getElementById('editDetailUsageCount');
+
+            const URLS = {
+                masters: "{% url 'training:api_lookup_masters' %}",
+                masterCreate: "{% url 'training:api_lookup_master_create' %}",
+                details: "{% url 'training:api_lookup_details' %}",
+                detailCreate: "{% url 'training:api_lookup_detail_create' %}",
+                detailUpdateTemplate: "{% url 'training:api_lookup_detail_update' 0 %}",
+                detailToggleTemplate: "{% url 'training:api_lookup_detail_toggle' 0 %}",
+            };
+
+            const GROUP_LABELS = {
+                force_unit: 'القوات ووحداتها',
+                exam_purpose: 'أغراض الامتحانات وقوائمها الفرعية',
+                state_city: 'الولاية ومدينتها',
+            };
+
+            let currentGroup = 'force_unit';
+            let currentMasters = [];
+            let currentMaster = null;
+            let currentDetails = [];
+
+            function getCsrfToken() {
+                const input = document.querySelector('[name=csrfmiddlewaretoken]');
+                if (input && input.value) return input.value;
+                const match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+                return match ? decodeURIComponent(match[1]) : '';
+            }
+
+            function showFeedback(type, message) {
+                if (!feedbackAlert) return;
+                feedbackAlert.className = `alert alert-${type} rounded-3 py-2 px-3 small fw-bold mb-3`;
+                feedbackAlert.textContent = message;
+                feedbackAlert.classList.remove('d-none');
+            }
+
+            function hideFeedback() {
+                if (!feedbackAlert) return;
+                feedbackAlert.classList.add('d-none');
+                feedbackAlert.textContent = '';
+            }
+
+            function resetDetailsView() {
+                currentMaster = null;
+                currentDetails = [];
+                if (detailsSection) detailsSection.classList.add('d-none');
+                if (noMasterPlaceholder) noMasterPlaceholder.classList.remove('d-none');
+                if (detailsTbody) detailsTbody.innerHTML = '';
+                if (selectedMasterTitleBadge) selectedMasterTitleBadge.textContent = '-';
+                if (lookupCountsBadge) lookupCountsBadge.textContent = '0 عنصر';
+                if (searchInput) searchInput.value = '';
+                if (statusFilter) statusFilter.value = 'all';
+            }
+
+            function renderMasterOptions(selectMasterId = null) {
+                if (!masterSelect) return;
+                masterSelect.innerHTML = '<option value="">-- اختر عنصراً رئيسياً --</option>';
+                currentMasters.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = String(m.id);
+                    const countText = (typeof m.details_count === 'number') ? ` (${m.details_count} فرعي)` : '';
+                    opt.textContent = m.name + countText;
+                    if (selectMasterId && String(m.id) === String(selectMasterId)) {
+                        opt.selected = true;
+                    }
+                    masterSelect.appendChild(opt);
+                });
+            }
+
+            async function loadMasters(groupType, selectMasterId = null) {
+                currentGroup = groupType;
+                if (masterSelect) {
+                    masterSelect.disabled = true;
+                    masterSelect.innerHTML = '<option value="">جاري تحميل العناصر الرئيسية...</option>';
+                }
+                try {
+                    const url = `${URLS.masters}?group_type=${encodeURIComponent(groupType)}`;
+                    const res = await fetch(url, {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    const data = await res.json();
+                    if (!res.ok || data.status !== 'success') {
+                        throw new Error(data.message || 'تعذر تحميل العناصر الرئيسية.');
+                    }
+                    currentMasters = Array.isArray(data.masters) ? data.masters : [];
+                    renderMasterOptions(selectMasterId);
+                    if (selectMasterId) {
+                        await loadDetails(selectMasterId);
+                    }
+                } catch (err) {
+                    if (masterSelect) {
+                        masterSelect.innerHTML = '<option value="">-- اختر عنصراً رئيسياً --</option>';
+                    }
+                    showFeedback('danger', err.message || 'حدث خطأ أثناء جلب العناصر الرئيسية.');
+                } finally {
+                    if (masterSelect) masterSelect.disabled = false;
+                }
+            }
+
+            function renderDetailsTable() {
+                if (!detailsTbody) return;
+                const term = (searchInput ? searchInput.value : '').trim().toLowerCase();
+                const statusVal = statusFilter ? statusFilter.value : 'all';
+
+                const filtered = currentDetails.filter(d => {
+                    if (statusVal === 'active' && !d.is_active) return false;
+                    if (statusVal === 'inactive' && d.is_active) return false;
+                    if (term && !(d.name || '').toLowerCase().includes(term)) return false;
+                    return true;
+                });
+
+                const activeCount = currentDetails.filter(d => d.is_active).length;
+                if (lookupCountsBadge) {
+                    lookupCountsBadge.textContent = `${filtered.length} معروض (${activeCount} نشط / ${currentDetails.length} إجمالي)`;
+                }
+
+                detailsTbody.innerHTML = '';
+
+                if (filtered.length === 0) {
+                    const tr = document.createElement('tr');
+                    const td = document.createElement('td');
+                    td.colSpan = 5;
+                    td.className = 'text-center text-muted py-4';
+                    td.textContent = currentDetails.length === 0
+                        ? 'لا توجد عناصر فرعية مسجلة تحت هذا العنصر الرئيسي بعد.'
+                        : 'لا توجد نتائج مطابقة للبحث أو التصفية الحالية.';
+                    tr.appendChild(td);
+                    detailsTbody.appendChild(tr);
+                    return;
+                }
+
+                filtered.forEach((d, idx) => {
+                    const tr = document.createElement('tr');
+
+                    const tdIdx = document.createElement('td');
+                    tdIdx.className = 'text-muted fw-bold';
+                    tdIdx.textContent = String(idx + 1);
+                    tr.appendChild(tdIdx);
+
+                    const tdName = document.createElement('td');
+                    tdName.className = 'fw-bold text-dark';
+                    tdName.textContent = d.name;
+                    tr.appendChild(tdName);
+
+                    const tdUsage = document.createElement('td');
+                    tdUsage.className = 'text-center';
+                    const usageBadge = document.createElement('span');
+                    const usageCount = Number(d.usage_count || 0);
+                    usageBadge.className = usageCount > 0
+                        ? 'badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 rounded-pill px-3 py-1'
+                        : 'badge bg-light text-muted border rounded-pill px-3 py-1';
+                    usageBadge.textContent = `${usageCount} سجل`;
+                    tdUsage.appendChild(usageBadge);
+                    tr.appendChild(tdUsage);
+
+                    const tdStatus = document.createElement('td');
+                    tdStatus.className = 'text-center';
+                    const statusBadge = document.createElement('span');
+                    if (d.is_active) {
+                        statusBadge.className = 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1';
+                        statusBadge.textContent = 'نشط';
+                    } else {
+                        statusBadge.className = 'badge bg-secondary bg-opacity-15 text-secondary border rounded-pill px-3 py-1';
+                        statusBadge.textContent = 'معطّل / مؤرشف';
+                    }
+                    tdStatus.appendChild(statusBadge);
+                    tr.appendChild(tdStatus);
+
+                    const tdActions = document.createElement('td');
+                    tdActions.className = 'text-center';
+                    if (canManage) {
+                        const wrap = document.createElement('div');
+                        wrap.className = 'd-inline-flex gap-1';
+
+                        const btnEdit = document.createElement('button');
+                        btnEdit.type = 'button';
+                        btnEdit.className = 'btn btn-sm btn-outline-primary rounded-pill px-2';
+                        btnEdit.title = 'تعديل الاسم';
+                        btnEdit.innerHTML = '<i class="bi bi-pencil-square"></i>';
+                        btnEdit.addEventListener('click', function () {
+                            if (editDetailIdInput) editDetailIdInput.value = String(d.id);
+                            if (editDetailNameInput) editDetailNameInput.value = d.name;
+                            if (editDetailUsageWarning && editDetailUsageCount) {
+                                if (usageCount > 0) {
+                                    editDetailUsageCount.textContent = String(usageCount);
+                                    editDetailUsageWarning.classList.remove('d-none');
+                                } else {
+                                    editDetailUsageWarning.classList.add('d-none');
+                                }
+                            }
+                            if (editDetailModalEl) {
+                                bootstrap.Modal.getOrCreateInstance(editDetailModalEl).show();
+                            }
+                        });
+                        wrap.appendChild(btnEdit);
+
+                        const btnToggle = document.createElement('button');
+                        btnToggle.type = 'button';
+                        btnToggle.className = d.is_active
+                            ? 'btn btn-sm btn-outline-warning rounded-pill px-2'
+                            : 'btn btn-sm btn-outline-success rounded-pill px-2';
+                        btnToggle.title = d.is_active ? 'تعطيل (أرشفة)' : 'تفعيل';
+                        btnToggle.innerHTML = d.is_active
+                            ? '<i class="bi bi-pause-circle me-1"></i>تعطيل'
+                            : '<i class="bi bi-play-circle me-1"></i>تفعيل';
+                        btnToggle.addEventListener('click', function () {
+                            toggleDetailStatus(d.id, btnToggle);
+                        });
+                        wrap.appendChild(btnToggle);
+
+                        tdActions.appendChild(wrap);
+                    } else {
+                        const spanReadOnly = document.createElement('span');
+                        spanReadOnly.className = 'text-muted small';
+                        spanReadOnly.textContent = 'للعرض فقط';
+                        tdActions.appendChild(spanReadOnly);
+                    }
+                    tr.appendChild(tdActions);
+
+                    detailsTbody.appendChild(tr);
+                });
+            }
+
+            async function loadDetails(masterId) {
+                if (!masterId) {
+                    resetDetailsView();
+                    return;
+                }
+                hideFeedback();
+                if (noMasterPlaceholder) noMasterPlaceholder.classList.add('d-none');
+                if (detailsSection) detailsSection.classList.remove('d-none');
+                if (detailsTbody) {
+                    detailsTbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2"></span>جاري جلب العناصر الفرعية...</td></tr>';
+                }
+
+                try {
+                    const url = `${URLS.details}?master_id=${encodeURIComponent(masterId)}`;
+                    const res = await fetch(url, {
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    const data = await res.json();
+                    if (!res.ok || data.status !== 'success') {
+                        throw new Error(data.message || 'تعذر جلب العناصر الفرعية.');
+                    }
+                    currentMaster = data.master;
+                    currentDetails = Array.isArray(data.details) ? data.details : [];
+                    if (selectedMasterTitleBadge) {
+                        selectedMasterTitleBadge.textContent = currentMaster ? currentMaster.name : '-';
+                    }
+                    renderDetailsTable();
+                } catch (err) {
+                    resetDetailsView();
+                    showFeedback('danger', err.message || 'حدث خطأ أثناء جلب العناصر الفرعية.');
+                }
+            }
+
+            async function toggleDetailStatus(detailId, btnEl) {
+                if (btnEl) btnEl.disabled = true;
+                try {
+                    const url = URLS.detailToggleTemplate.replace('/0/', `/${detailId}/`);
+                    const res = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': getCsrfToken(),
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({})
+                    });
+                    const data = await res.json();
+                    if (!res.ok || data.status !== 'success') {
+                        throw new Error(data.message || 'تعذر تغيير حالة العنصر.');
+                    }
+                    const updated = data.detail;
+                    const idx = currentDetails.findIndex(item => item.id === updated.id);
+                    if (idx !== -1) {
+                        currentDetails[idx] = { ...currentDetails[idx], ...updated };
+                    }
+                    renderDetailsTable();
+                    showFeedback('success', data.message || 'تم تحديث حالة العنصر بنجاح.');
+                } catch (err) {
+                    showFeedback('danger', err.message || 'حدث خطأ أثناء تغيير الحالة.');
+                } finally {
+                    if (btnEl) btnEl.disabled = false;
+                }
+            }
+
+            // تبديل المجموعة المرجعية
+            groupBtns.forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const grp = this.getAttribute('data-group');
+                    if (!grp || grp === currentGroup) return;
+                    groupBtns.forEach(b => {
+                        b.classList.remove('btn-primary', 'active');
+                        b.classList.add('btn-outline-primary');
+                    });
+                    this.classList.remove('btn-outline-primary');
+                    this.classList.add('btn-primary', 'active');
+                    hideFeedback();
+                    resetDetailsView();
+                    loadMasters(grp);
+                });
+            });
+
+            // عند اختيار العنصر الرئيسي
+            if (masterSelect) {
+                masterSelect.addEventListener('change', function () {
+                    const val = this.value;
+                    if (!val) {
+                        hideFeedback();
+                        resetDetailsView();
+                    } else {
+                        loadDetails(val);
+                    }
+                });
+            }
+
+            // البحث والتصفية داخل العناصر الفرعية
+            if (searchInput) {
+                searchInput.addEventListener('input', renderDetailsTable);
+            }
+            if (statusFilter) {
+                statusFilter.addEventListener('change', renderDetailsTable);
+            }
+
+            // فتح مودال إضافة عنصر رئيسي
+            if (btnOpenAddMasterModal && addMasterModalEl) {
+                btnOpenAddMasterModal.addEventListener('click', function () {
+                    if (addMasterGroupLabel) {
+                        addMasterGroupLabel.value = GROUP_LABELS[currentGroup] || currentGroup;
+                    }
+                    if (addMasterNameInput) addMasterNameInput.value = '';
+                    bootstrap.Modal.getOrCreateInstance(addMasterModalEl).show();
+                });
+            }
+
+            // إرسال نموذج إضافة عنصر رئيسي
+            if (addMasterForm) {
+                addMasterForm.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+                    const name = (addMasterNameInput ? addMasterNameInput.value : '').trim();
+                    if (!name) return;
+                    const submitBtn = addMasterForm.querySelector('button[type="submit"]');
+                    if (submitBtn) submitBtn.disabled = true;
+                    try {
+                        const res = await fetch(URLS.masterCreate, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCsrfToken(),
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify({ group_type: currentGroup, name: name })
+                        });
+                        const data = await res.json();
+                        if (!res.ok || data.status !== 'success') {
+                            throw new Error(data.message || 'تعذر إضافة العنصر الرئيسي.');
+                        }
+                        if (addMasterModalEl) {
+                            bootstrap.Modal.getOrCreateInstance(addMasterModalEl).hide();
+                        }
+                        showFeedback('success', data.message || 'تمت إضافة العنصر الرئيسي بنجاح.');
+                        await loadMasters(currentGroup, data.master ? data.master.id : null);
+                    } catch (err) {
+                        showFeedback('danger', err.message || 'حدث خطأ أثناء إضافة العنصر الرئيسي.');
+                    } finally {
+                        if (submitBtn) submitBtn.disabled = false;
+                    }
+                });
+            }
+
+            // فتح مودال إضافة عنصر فرعي
+            if (btnOpenAddDetailModal && addDetailModalEl) {
+                btnOpenAddDetailModal.addEventListener('click', function () {
+                    if (!currentMaster) {
+                        showFeedback('warning', 'يرجى اختيار عنصر رئيسي أولاً.');
+                        return;
+                    }
+                    if (addDetailMasterNameBadge) {
+                        addDetailMasterNameBadge.textContent = currentMaster.name;
+                    }
+                    if (addDetailNameInput) addDetailNameInput.value = '';
+                    bootstrap.Modal.getOrCreateInstance(addDetailModalEl).show();
+                });
+            }
+
+            // إرسال نموذج إضافة عنصر فرعي
+            if (addDetailForm) {
+                addDetailForm.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+                    if (!currentMaster) return;
+                    const name = (addDetailNameInput ? addDetailNameInput.value : '').trim();
+                    if (!name) return;
+                    const submitBtn = addDetailForm.querySelector('button[type="submit"]');
+                    if (submitBtn) submitBtn.disabled = true;
+                    try {
+                        const res = await fetch(URLS.detailCreate, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCsrfToken(),
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify({ master_id: currentMaster.id, name: name })
+                        });
+                        const data = await res.json();
+                        if (!res.ok || data.status !== 'success') {
+                            throw new Error(data.message || 'تعذر إضافة العنصر الفرعي.');
+                        }
+                        if (addDetailModalEl) {
+                            bootstrap.Modal.getOrCreateInstance(addDetailModalEl).hide();
+                        }
+                        showFeedback('success', data.message || 'تمت إضافة العنصر الفرعي بنجاح.');
+                        await loadMasters(currentGroup, currentMaster.id);
+                    } catch (err) {
+                        showFeedback('danger', err.message || 'حدث خطأ أثناء إضافة العنصر الفرعي.');
+                    } finally {
+                        if (submitBtn) submitBtn.disabled = false;
+                    }
+                });
+            }
+
+            // إرسال نموذج تعديل عنصر فرعي
+            if (editDetailForm) {
+                editDetailForm.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+                    const detailId = editDetailIdInput ? editDetailIdInput.value : '';
+                    const name = (editDetailNameInput ? editDetailNameInput.value : '').trim();
+                    if (!detailId || !name) return;
+                    const submitBtn = editDetailForm.querySelector('button[type="submit"]');
+                    if (submitBtn) submitBtn.disabled = true;
+                    try {
+                        const url = URLS.detailUpdateTemplate.replace('/0/', `/${detailId}/`);
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRFToken': getCsrfToken(),
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json',
+                            },
+                            body: JSON.stringify({ name: name })
+                        });
+                        const data = await res.json();
+                        if (!res.ok || data.status !== 'success') {
+                            throw new Error(data.message || 'تعذر تعديل العنصر الفرعي.');
+                        }
+                        if (editDetailModalEl) {
+                            bootstrap.Modal.getOrCreateInstance(editDetailModalEl).hide();
+                        }
+                        const updated = data.detail;
+                        const idx = currentDetails.findIndex(item => item.id === updated.id);
+                        if (idx !== -1) {
+                            currentDetails[idx] = { ...currentDetails[idx], ...updated };
+                        }
+                        renderDetailsTable();
+                        showFeedback('success', data.message || 'تم تعديل العنصر بنجاح.');
+                    } catch (err) {
+                        showFeedback('danger', err.message || 'حدث خطأ أثناء تعديل العنصر الفرعي.');
+                    } finally {
+                        if (submitBtn) submitBtn.disabled = false;
+                    }
+                });
+            }
+
+            // تحميل أولي للمجموعة الافتراضية
+            loadMasters(currentGroup);
+        });
+    } catch (err) {
+        console.error('Error in Master-Detail Lookups Module:', err);
     }
 })();
 </script>

@@ -17,7 +17,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q, Count, Avg, Sum, Max, Min, ProtectedError
+from django.db.models.functions import Coalesce
 
+from apps.core.search_utils import build_smart_search_q
 from apps.core.permissions import (
     is_super_admin_user, super_admin_required,
     is_admin_user, admin_access_required, admin_required,
@@ -60,6 +62,36 @@ def _build_prereq_courses_by_cat_json(queryset):
             'name': pc.name,
         })
     return json.dumps(grouped, ensure_ascii=False)
+
+
+def _build_catalog_courses_search_json(categories_qs):
+    """تجهيز بيانات جميع الدورات المتاحة للبحث الذكي الفوري بالاسم أو الرقم"""
+    all_courses = (
+        Course.objects
+        .filter(category__in=categories_qs)
+        .select_related('category', 'prerequisite')
+        .annotate(
+            subjects_count=Count('subjects', filter=Q(subjects__session__isnull=True), distinct=True),
+            total_hours_sum=Coalesce(Sum('subjects__credit_hours', filter=Q(subjects__session__isnull=True)), 0),
+        )
+        .order_by('category__name', 'name')
+    )
+    data = []
+    for c in all_courses:
+        data.append({
+            'id': c.id,
+            'name': c.name,
+            'course_number': c.course_number or '',
+            'category_id': c.category_id,
+            'category_name': c.category.name if c.category else '',
+            'subjects_count': c.subjects_count,
+            'total_hours': c.total_hours_sum,
+            'description': c.description or '',
+            'prerequisite_name': c.prerequisite.name if c.prerequisite else '',
+            'edit_url': reverse('training:course_edit', args=[c.id]),
+            'delete_url': reverse('training:course_delete', args=[c.id]),
+        })
+    return json.dumps(data, ensure_ascii=False)
 
 
 @login_required
@@ -172,6 +204,8 @@ def courses_catalog_view(request):
         'course_form': course_form,
         'subject_form': subject_form,
         'prereq_courses_by_cat_json': _build_prereq_courses_by_cat_json(course_form.fields['prerequisite'].queryset),
+        'all_courses_search_json': _build_catalog_courses_search_json(categories),
+        'initial_search_query': (request.GET.get('q') or '').strip(),
     }
     return render(request, 'training/courses_catalog.html', context)
 
@@ -457,6 +491,7 @@ def api_get_next_course_number_view(request):
     cat_display_map = {
         'officer': 'ضباط',
         'nco': 'ضباط صف',
+        'soldier': 'جنود',
         'joint': 'مشتركة',
         'civilian': 'مدنيين',
     }
@@ -633,10 +668,12 @@ def course_session_create_view(request):
 
         missing_movement = []
         for num in selected_trainee_nums:
+            t_obj = Trainee.objects.filter(military_number=num).first()
+            if t_obj and t_obj.category == TraineeCategory.CIVILIAN:
+                continue
             m_date = request.POST.get(f'movement_order_date_{num}', '').strip()
             m_file = request.FILES.get(f'movement_order_file_{num}')
             if not m_date or not m_file:
-                t_obj = Trainee.objects.filter(military_number=num).first()
                 missing_movement.append(f'"{t_obj.name}" ({num})' if t_obj else num)
 
         today = timezone.localdate()
@@ -681,10 +718,21 @@ def course_session_create_view(request):
                     t = Trainee.objects.filter(military_number=num).first()
                     if t and t.category == 'officer':
                         cat_mismatch.append(f'"{t.name}" (ضابط)')
+            elif target_category in ['soldier', 'civilian']:
+                for num in selected_trainee_nums:
+                    t = Trainee.objects.filter(military_number=num).first()
+                    if t and t.category != target_category:
+                        cat_mismatch.append(f'"{t.name}" ({t.get_category_display()})')
 
             if cat_mismatch:
                 mismatch_str = '، '.join(cat_mismatch[:3])
-                cat_label = 'ضباط' if target_category == 'officer' else 'ضباط صف'
+                cat_labels_map = {
+                    'officer': 'ضباط',
+                    'nco': 'ضباط صف',
+                    'soldier': 'جنود',
+                    'civilian': 'مدنيين',
+                }
+                cat_label = cat_labels_map.get(target_category, target_category)
                 messages.error(
                     request,
                     f'قيد فئة الدورة: تم تحديد الدورة لفئة ({cat_label}) فقط، بينما تم اختيار دارسين لا يتبعون هذه الفئة: {mismatch_str}. يرجى حصر الاختيار على الدارسين التابعين للفئة المحددة.'
@@ -761,6 +809,13 @@ def course_session_create_view(request):
                                 if t.category != 'officer' or current_rank not in STAFF_QUALIFIED_RANKS:
                                     current_staff = ''
 
+                                is_civilian = (t.category == TraineeCategory.CIVILIAN)
+                                if is_civilian:
+                                    current_force = ''
+                                    current_unit = ''
+                                    m_date = ''
+                                    m_file = None
+
                                 CourseEnrollment.objects.create(
                                     session=session,
                                     trainee=t,
@@ -774,12 +829,18 @@ def course_session_create_view(request):
                                 )
                                 
                                 has_changes = False
-                                if current_force and current_force != t.force:
-                                    t.force = current_force
-                                    has_changes = True
-                                if current_unit and current_unit != t.unit:
-                                    t.unit = current_unit
-                                    has_changes = True
+                                if is_civilian:
+                                    if t.force or t.unit:
+                                        t.force = ''
+                                        t.unit = ''
+                                        has_changes = True
+                                else:
+                                    if current_force and current_force != t.force:
+                                        t.force = current_force
+                                        has_changes = True
+                                    if current_unit and current_unit != t.unit:
+                                        t.unit = current_unit
+                                        has_changes = True
                                 if current_staff != t.staff_status:
                                     t.staff_status = current_staff
                                     has_changes = True
@@ -806,6 +867,7 @@ def course_session_create_view(request):
 
     officer_count = trainees.filter(category=TraineeCategory.OFFICER).count()
     nco_count = trainees.filter(category=TraineeCategory.NCO).count()
+    soldier_count = trainees.filter(category=TraineeCategory.SOLDIER).count()
     civilian_count = trainees.filter(category=TraineeCategory.CIVILIAN).count()
 
     # خريطة الدارسين والدورات التي اجتازوها بنجاح مسبقاً لمنع تكرار التسجيل والتحقق من المتطلبات
@@ -857,6 +919,7 @@ def course_session_create_view(request):
             courses_next_numbers_map[str(c.id)] = {
                 'officer': calculate_next_course_session_code(c, date.today(), 'officer'),
                 'nco': calculate_next_course_session_code(c, date.today(), 'nco'),
+                'soldier': calculate_next_course_session_code(c, date.today(), 'soldier'),
                 'joint': calculate_next_course_session_code(c, date.today(), 'joint'),
                 'civilian': calculate_next_course_session_code(c, date.today(), 'civilian'),
                 'next_number': calculate_next_course_session_code(c, date.today(), 'officer'),
@@ -875,6 +938,7 @@ def course_session_create_view(request):
         'courses_next_numbers_json': json.dumps(courses_next_numbers_map, ensure_ascii=False),
         'officer_count': officer_count,
         'nco_count': nco_count,
+        'soldier_count': soldier_count,
         'civilian_count': civilian_count,
         'trainee_form': TraineeForm(),
     })
@@ -996,20 +1060,30 @@ def course_session_manage_view(request, session_id):
                 t.profession = new_profession
                 t_changed = True
 
-            if new_force:
-                enrollment.current_force = new_force
-                if t.force != new_force:
-                    t.force = new_force
+            if t.category == TraineeCategory.CIVILIAN:
+                enrollment.current_force = ''
+                enrollment.current_unit = ''
+                enrollment.movement_order_date = None
+                enrollment.movement_order_file = None
+                if t.force or t.unit:
+                    t.force = ''
+                    t.unit = ''
                     t_changed = True
-            if new_unit:
-                enrollment.current_unit = new_unit
-                if t.unit != new_unit:
-                    t.unit = new_unit
-                    t_changed = True
-            if new_mov_date:
-                enrollment.movement_order_date = new_mov_date
-            if new_mov_file:
-                enrollment.movement_order_file = new_mov_file
+            else:
+                if new_force:
+                    enrollment.current_force = new_force
+                    if t.force != new_force:
+                        t.force = new_force
+                        t_changed = True
+                if new_unit:
+                    enrollment.current_unit = new_unit
+                    if t.unit != new_unit:
+                        t.unit = new_unit
+                        t_changed = True
+                if new_mov_date:
+                    enrollment.movement_order_date = new_mov_date
+                if new_mov_file:
+                    enrollment.movement_order_file = new_mov_file
 
             enrollment.save()
             if t_changed:
@@ -1060,6 +1134,13 @@ def course_session_manage_view(request, session_id):
                     if t.category != 'officer' or r not in STAFF_QUALIFIED_RANKS:
                         st = ''
 
+                    is_civilian = (t.category == TraineeCategory.CIVILIAN)
+                    if is_civilian:
+                        f = ''
+                        u = ''
+                        m_date = ''
+                        m_file = None
+
                     CourseEnrollment.objects.create(
                         session=session,
                         trainee=t,
@@ -1072,12 +1153,18 @@ def course_session_manage_view(request, session_id):
                         movement_order_file=m_file if m_file else None
                     )
                     has_changes = False
-                    if f and f != t.force:
-                        t.force = f
-                        has_changes = True
-                    if u and u != t.unit:
-                        t.unit = u
-                        has_changes = True
+                    if is_civilian:
+                        if t.force or t.unit:
+                            t.force = ''
+                            t.unit = ''
+                            has_changes = True
+                    else:
+                        if f and f != t.force:
+                            t.force = f
+                            has_changes = True
+                        if u and u != t.unit:
+                            t.unit = u
+                            has_changes = True
                     if st != t.staff_status:
                         t.staff_status = st
                         has_changes = True
@@ -1119,10 +1206,18 @@ def course_session_manage_view(request, session_id):
                 if new_trainee.category != 'officer' or new_rank not in STAFF_QUALIFIED_RANKS:
                     new_staff = ''
 
-                if new_force:
-                    new_trainee.force = new_force
-                if new_unit:
-                    new_trainee.unit = new_unit
+                if new_trainee.category == TraineeCategory.CIVILIAN:
+                    new_force = ''
+                    new_unit = ''
+                    mov_date = ''
+                    mov_file = None
+                    new_trainee.force = ''
+                    new_trainee.unit = ''
+                else:
+                    if new_force:
+                        new_trainee.force = new_force
+                    if new_unit:
+                        new_trainee.unit = new_unit
                 new_trainee.staff_status = new_staff
                 new_trainee.profession = new_prof
                 new_trainee.save()
@@ -1242,6 +1337,8 @@ def course_session_manage_view(request, session_id):
         available_trainees = available_trainees.filter(category='officer')
     elif session.target_category == 'nco':
         available_trainees = available_trainees.filter(category__in=['nco', 'civilian'])
+    elif session.target_category == 'soldier':
+        available_trainees = available_trainees.filter(category='soldier')
     elif session.target_category == 'civilian':
         available_trainees = available_trainees.filter(category='civilian')
 
@@ -1286,10 +1383,19 @@ def course_session_manage_view(request, session_id):
             assign = SessionSubjectInstructor.objects.create(session=session, subject=sub, instructor=None)
             session_subject_instructors.append(assign)
 
+    enrollments_list = list(enrollments)
+    available_list = list(available_trainees)
+    has_military_enrolled = any(e.trainee.category != TraineeCategory.CIVILIAN for e in enrollments_list)
+    has_military_available = any(t.category != TraineeCategory.CIVILIAN for t in available_list)
+    show_military_cols = not (session.target_category == TraineeCategory.CIVILIAN and not has_military_enrolled)
+    show_modal_military_cols = not (session.target_category == TraineeCategory.CIVILIAN and not has_military_available)
+
     context = {
         'session': session,
         'enrollments': enrollments,
         'available_trainees': available_trainees,
+        'show_military_cols': show_military_cols,
+        'show_modal_military_cols': show_modal_military_cols,
         'instructors': instructors,
         'session_subject_instructors': session_subject_instructors,
         'passed_trainees_for_session': passed_trainees_for_session,
@@ -1311,7 +1417,11 @@ def course_session_edit_view(request, session_id):
     if request.method == 'POST':
         form = CourseSessionForm(request.POST, request.FILES, instance=session)
         if form.is_valid():
-            form.save()
+            updated_session = form.save(commit=False)
+            if updated_session.target_category == TraineeCategory.CIVILIAN:
+                updated_session.movement_order_date = None
+                updated_session.movement_order_file = None
+            updated_session.save()
             log_activity(
                 request=request,
                 action_type=ActivityAction.UPDATE,
@@ -1425,8 +1535,7 @@ def results_center_view(request):
 
     if session_q:
         sessions = sessions.filter(
-            Q(course__name__icontains=session_q) |
-            Q(session_code__icontains=session_q)
+            build_smart_search_q(session_q, ['course__name', 'course__course_number', 'session_code'])
         )
     if session_cat:
         sessions = sessions.filter(course__category_id=session_cat)
@@ -1440,6 +1549,7 @@ def results_center_view(request):
         'all': sessions.count(),
         'officer': sessions.filter(target_category='officer').count(),
         'nco': sessions.filter(target_category='nco').count(),
+        'soldier': sessions.filter(target_category='soldier').count(),
         'joint': sessions.filter(target_category='joint').count(),
         'civilian': sessions.filter(target_category='civilian').count(),
     }
@@ -1485,21 +1595,27 @@ def results_center_view(request):
 
     if search_query:
         historical_enrollments = historical_enrollments.filter(
-            Q(trainee__name__icontains=search_query) |
-            Q(trainee__military_number__icontains=search_query) |
-            Q(current_unit__icontains=search_query) |
-            Q(current_rank__icontains=search_query) |
-            Q(session__course__name__icontains=search_query) |
-            Q(session__session_code__icontains=search_query)
+            build_smart_search_q(search_query, [
+                'trainee__name',
+                'trainee__military_number',
+                'current_unit',
+                'current_rank',
+                'session__course__name',
+                'session__course__course_number',
+                'session__session_code',
+            ])
         )
         archive_sessions = archive_sessions.filter(
-            Q(course__name__icontains=search_query) |
-            Q(session_code__icontains=search_query) |
-            Q(course__category__name__icontains=search_query) |
-            Q(enrollments__trainee__name__icontains=search_query) |
-            Q(enrollments__trainee__military_number__icontains=search_query) |
-            Q(enrollments__current_unit__icontains=search_query) |
-            Q(enrollments__current_rank__icontains=search_query)
+            build_smart_search_q(search_query, [
+                'course__name',
+                'course__course_number',
+                'session_code',
+                'course__category__name',
+                'enrollments__trainee__name',
+                'enrollments__trainee__military_number',
+                'enrollments__current_unit',
+                'enrollments__current_rank',
+            ])
         ).distinct()
 
     if archive_cat:
@@ -1520,6 +1636,7 @@ def results_center_view(request):
         'all': archive_sessions.count(),
         'officer': archive_sessions.filter(Q(target_category='officer') | Q(enrollments__trainee__category='officer')).distinct().count(),
         'nco': archive_sessions.filter(Q(target_category='nco') | Q(enrollments__trainee__category='nco')).distinct().count(),
+        'soldier': archive_sessions.filter(Q(target_category='soldier') | Q(enrollments__trainee__category='soldier')).distinct().count(),
         'joint': archive_sessions.filter(target_category='joint').count(),
         'civilian': archive_sessions.filter(Q(target_category='civilian') | Q(enrollments__trainee__category='civilian')).distinct().count(),
     }
@@ -1588,15 +1705,17 @@ def results_center_view(request):
 
     if placement_q:
         placement_orders = placement_orders.filter(
-            Q(order_code__icontains=placement_q) |
-            Q(signal_number__icontains=placement_q) |
-            Q(source_entity__icontains=placement_q) |
-            Q(host_entity__icontains=placement_q) |
-            Q(purpose__icontains=placement_q) |
-            Q(sub_purpose__icontains=placement_q) |
-            Q(subject_name__icontains=placement_q) |
-            Q(candidates__name_snapshot__icontains=placement_q) |
-            Q(candidates__military_number_snapshot__icontains=placement_q)
+            build_smart_search_q(placement_q, [
+                'order_code',
+                'signal_number',
+                'source_entity',
+                'host_entity',
+                'purpose',
+                'sub_purpose',
+                'subject_name',
+                'candidates__name_snapshot',
+                'candidates__military_number_snapshot',
+            ])
         ).distinct()
 
     if placement_status and placement_status != 'approved':
@@ -1608,10 +1727,12 @@ def results_center_view(request):
     cat_map = {
         'officer': 'officers',
         'nco': 'ncos',
+        'soldier': 'soldiers',
         'joint': 'mixed',
         'civilian': 'civilians',
         'officers': 'officers',
         'ncos': 'ncos',
+        'soldiers': 'soldiers',
         'mixed': 'mixed',
         'civilians': 'civilians',
     }
@@ -1620,6 +1741,7 @@ def results_center_view(request):
         'all': placement_orders.count(),
         'officer': placement_orders.filter(classification='officers').count(),
         'nco': placement_orders.filter(classification='ncos').count(),
+        'soldier': placement_orders.filter(classification='soldiers').count(),
         'joint': placement_orders.filter(classification='mixed').count(),
         'civilian': placement_orders.filter(classification='civilians').count(),
     }
@@ -1672,15 +1794,17 @@ def results_center_view(request):
 
     if archive_placement_q:
         archive_placement_orders = archive_placement_orders.filter(
-            Q(order_code__icontains=archive_placement_q) |
-            Q(signal_number__icontains=archive_placement_q) |
-            Q(source_entity__icontains=archive_placement_q) |
-            Q(host_entity__icontains=archive_placement_q) |
-            Q(purpose__icontains=archive_placement_q) |
-            Q(sub_purpose__icontains=archive_placement_q) |
-            Q(subject_name__icontains=archive_placement_q) |
-            Q(candidates__name_snapshot__icontains=archive_placement_q) |
-            Q(candidates__military_number_snapshot__icontains=archive_placement_q)
+            build_smart_search_q(archive_placement_q, [
+                'order_code',
+                'signal_number',
+                'source_entity',
+                'host_entity',
+                'purpose',
+                'sub_purpose',
+                'subject_name',
+                'candidates__name_snapshot',
+                'candidates__military_number_snapshot',
+            ])
         ).distinct()
 
     if archive_placement_year and archive_placement_year.isdigit():
@@ -1692,6 +1816,7 @@ def results_center_view(request):
         'all': archive_placement_orders.count(),
         'officer': archive_placement_orders.filter(classification='officers').count(),
         'nco': archive_placement_orders.filter(classification='ncos').count(),
+        'soldier': archive_placement_orders.filter(classification='soldiers').count(),
         'joint': archive_placement_orders.filter(classification='mixed').count(),
         'civilian': archive_placement_orders.filter(classification='civilians').count(),
     }

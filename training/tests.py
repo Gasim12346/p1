@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.contrib.auth.models import User
 from training.models import (
     Institute, UserProfile, UserRole, CourseCategory, Course, Subject,
-    CourseSession, Trainee, TraineeCategory, CourseEnrollment,
+    SessionTargetGroup, CourseSession, Trainee, TraineeCategory, CourseEnrollment,
     TraineeSubjectGrade, Instructor, InstructorCategory, SessionSubjectInstructor,
     CertificateSettings, MovementOrderSettings, DisciplineInfraction, ActivityLog,
     ActivityCategory
@@ -2050,6 +2050,62 @@ class CertificateOptionsAndNoteTests(TestCase):
         res_official = self.client.get(url_official)
         self.assertEqual(res_official.status_code, 200)
         self.assertContains(res_official, 'محمد عبدالجليل خلف الله')
+        self.assertContains(res_official, 'رقم البطاقة')
+        self.assertNotContains(res_official, 'نَـــــــــــــــــــــمْرَة')
+
+    def test_official_certificate_civilian_and_nco_display(self):
+        """التحقق من عرض اسم المدني فقط في الشهادة التقديرية وعرض النمرة لضباط الصف"""
+        self.client.login(username='admin_cert', password='Password123!')
+
+        # 1. دارس مدني: يظهر اسمه فقط دون نمرة أو رقم بطاقة أو رتبة
+        civ_trainee = Trainee.objects.create(
+            military_number='998877',
+            name='أحمد علي المدني',
+            category='civilian',
+        )
+        civ_enrollment = CourseEnrollment.objects.create(
+            session=self.session,
+            trainee=civ_trainee,
+            current_rank='',
+            current_unit='جهة مدنية',
+            attendance_score=10.0,
+        )
+        TraineeSubjectGrade.objects.create(enrollment=civ_enrollment, subject=self.subject1, score=90.0)
+        TraineeSubjectGrade.objects.create(enrollment=civ_enrollment, subject=self.subject2, score=90.0)
+        civ_enrollment.calculate_results()
+
+        res_civ = self.client.get(reverse('training:certificate', args=[civ_enrollment.id]))
+        self.assertEqual(res_civ.status_code, 200)
+        self.assertContains(res_civ, 'أحمد علي المدني')
+        self.assertNotContains(res_civ, '998877')
+        self.assertNotContains(res_civ, 'رقم البطاقة')
+        self.assertNotContains(res_civ, 'نَـــــــــــــــــــــمْرَة')
+        self.assertNotContains(res_civ, 'الرُّتْبَة')
+
+        # 2. دارس ضابط صف: تظهر النمرة العسكرية والرتبة
+        nco_trainee = Trainee.objects.create(
+            military_number='554433',
+            name='عمر حسن ضابط صف',
+            category='nco',
+        )
+        nco_enrollment = CourseEnrollment.objects.create(
+            session=self.session,
+            trainee=nco_trainee,
+            current_rank='رقيب',
+            current_unit='الوحدة الأولى',
+            attendance_score=10.0,
+        )
+        TraineeSubjectGrade.objects.create(enrollment=nco_enrollment, subject=self.subject1, score=90.0)
+        TraineeSubjectGrade.objects.create(enrollment=nco_enrollment, subject=self.subject2, score=90.0)
+        nco_enrollment.calculate_results()
+
+        res_nco = self.client.get(reverse('training:certificate', args=[nco_enrollment.id]))
+        self.assertEqual(res_nco.status_code, 200)
+        self.assertContains(res_nco, 'نَـــــــــــــــــــــمْرَة')
+        self.assertContains(res_nco, '554433')
+        self.assertContains(res_nco, 'رقيب')
+        self.assertContains(res_nco, 'عمر حسن ضابط صف')
+        self.assertNotContains(res_nco, 'رقم البطاقة')
 
     def test_save_notes_even_when_session_is_locked(self):
         """اختبار إمكانية تعديل وحفظ ملحوظة الشهادة حتى بعد اعتماد وإقفال الدورة"""
@@ -3436,6 +3492,46 @@ class CourseSubjectsAndInstructorsReportTests(TestCase):
         self.assertEqual(res.status_code, 200)
         detailed_url = reverse('training:certificate_detailed', kwargs={'enrollment_id': self.en1.id})
         self.assertContains(res, detailed_url)
+
+    def test_reports_hub_placement_filters_no_duplicates(self):
+        """التحقق من عدم تكرار قيم فلاتر سنة الطلب والغرض والجهة الطالبة في واجهة التقارير"""
+        from datetime import date
+        from apps.core.models import Institute
+        from apps.placement_exams.models import PlacementExamOrder
+
+        institute = Institute.objects.first() or Institute.objects.create(
+            code='inst-rep',
+            name='معهد الاختبار',
+            parent_unit='القيادة'
+        )
+        for i in range(1, 5):
+            PlacementExamOrder.objects.create(
+                institute=institute,
+                year=2024,
+                internal_order_number=i,
+                signal_number=f'SIG-2024-{i}',
+                source_entity='قيادة سلاح المدرعات',
+                purpose='آلية',
+                receipt_date=date(2024, 5, i),
+                exam_date=date(2024, 5, i + 10),
+            )
+        PlacementExamOrder.objects.create(
+            institute=institute,
+            year=2025,
+            internal_order_number=1,
+            signal_number='SIG-2025-1',
+            source_entity='إدارة الملحقيات العسكرية',
+            purpose='ملحق',
+            receipt_date=date(2025, 2, 1),
+            exam_date=date(2025, 2, 10),
+        )
+
+        self.client.force_login(self.admin)
+        res = self.client.get(reverse('training:reports_hub'), {'report_type': 'placement_exams'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.context['placement_years'], [2025, 2024])
+        self.assertEqual(res.context['placement_purposes'], ['آلية', 'ملحق'])
+        self.assertEqual(res.context['placement_sources'], ['إدارة الملحقيات العسكرية', 'قيادة سلاح المدرعات'])
 
     def test_admin_report_print_subjects_section(self):
         """التحقق من طباعة قسم رابعاً: بيان المواد الدراسية وهيئة التدريس في نموذج الطباعة المعتمد"""
@@ -6004,6 +6100,712 @@ class CoursePrerequisiteTests(TestCase):
         self.assertIn('الأول', html)
         self.assertIn('الأول م', html)
         self.assertIn('الثالث', html)
+
+
+class SoldierCategoryTests(TestCase):
+    """اختبارات إضافة فئة الدارسين الجديدة (جنود) عبر النماذج والواجهات والتقارير"""
+
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_superuser('admin_soldier', 'admin_s@test.com', 'pass12345')
+        self.client.force_login(self.admin)
+        self.cat = CourseCategory.objects.create(name='دورات تأسيسية جنود')
+        self.course = Course.objects.create(name='دورة مشاة جنود', category=self.cat, course_number='SOL-101')
+
+    def test_trainee_soldier_category_and_list_filter(self):
+        soldier = Trainee.objects.create(
+            military_number='770011',
+            name='محمد علي جندي',
+            category=TraineeCategory.SOLDIER
+        )
+        officer = Trainee.objects.create(
+            military_number='770012',
+            name='خالد حسن ضابط',
+            category=TraineeCategory.OFFICER
+        )
+        self.assertEqual(soldier.get_category_display(), 'جنود')
+
+        res = self.client.get(reverse('training:trainees_list'), {'category': 'soldier'})
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(soldier, res.context['trainees'])
+        self.assertNotIn(officer, res.context['trainees'])
+        self.assertEqual(res.context['counts']['soldier'], 1)
+        html = res.content.decode('utf-8')
+        self.assertIn('جنود', html)
+        self.assertIn('badge-soldier', html)
+
+    def test_session_target_category_soldier_numbering_and_api(self):
+        CourseSession.objects.create(
+            course=self.course,
+            target_category=SessionTargetGroup.SOLDIER,
+            session_code='1',
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 1, 30)
+        )
+        next_soldier = calculate_next_course_session_code(self.course, target_category='soldier')
+        self.assertEqual(next_soldier, '2')
+
+        res = self.client.get(
+            reverse('training:api_next_course_number'),
+            {'course_id': self.course.id, 'target_category': 'soldier'}
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.json()
+        self.assertEqual(payload['next_number'], '2')
+        self.assertEqual(payload['target_category_display'], 'جنود')
+
+    def test_reports_and_placement_classification_for_soldier(self):
+        from apps.placement_exams.models import CandidateClassification, PlacementExamOrder
+        from apps.reports.reports import get_report_data
+        from apps.core.models import Institute
+
+        soldier = Trainee.objects.create(
+            military_number='770021',
+            name='عمر عثمان جندي',
+            category=TraineeCategory.SOLDIER
+        )
+        session = CourseSession.objects.create(
+            course=self.course,
+            target_category=SessionTargetGroup.SOLDIER,
+            session_code='1',
+            start_date=date(2026, 4, 1),
+            end_date=date(2026, 4, 30),
+            status='completed'
+        )
+        CourseEnrollment.objects.create(
+            session=session,
+            trainee=soldier,
+            current_rank='جندي',
+            attendance_score=10.0,
+            total_score=85.0,
+            percentage=85.0,
+            grade_label='ممتاز',
+            is_graded=True
+        )
+
+        report = get_report_data({
+            'report_type': 'trainees',
+            'trainee_category': 'soldier',
+            'all_dates': '1',
+            'session_status': 'completed',
+        })
+        self.assertEqual(report['stats']['soldiers'], 1)
+        self.assertEqual(report['stats']['total'], 1)
+        self.assertIn('تصنيف الدارس: جنود', report['filters_summary'])
+
+        inst = Institute.objects.first() or Institute.objects.create(code='inst_sol', name='معهد اختبار')
+        order = PlacementExamOrder.objects.create(
+            institute=inst,
+            year=2026,
+            internal_order_number=1,
+            order_code='001/2026',
+            signal_number='SIG-SOL-1',
+            source_entity='قيادة المشاة',
+            classification=CandidateClassification.SOLDIERS,
+            purpose='آلية',
+            receipt_date=date(2026, 4, 1),
+            exam_date=date(2026, 4, 10),
+        )
+        self.assertEqual(order.get_classification_display(), 'جنود')
+
+        rc_res = self.client.get(reverse('training:results_center'), {'session_target_cat': 'soldier'})
+        self.assertEqual(rc_res.status_code, 200)
+        self.assertEqual(rc_res.context['session_counts']['soldier'], 0)
+        rc_arch = self.client.get(reverse('training:results_center'), {'tab': 'archive', 'archive_target_cat': 'soldier'})
+        self.assertEqual(rc_arch.status_code, 200)
+        self.assertEqual(rc_arch.context['archive_counts']['soldier'], 1)
+
+
+class CivilianTraineeNoMilitaryFieldsTests(TestCase):
+    """اختبارات إزالة القوة والوحدة وأمر التحرك وتاريخه للدارس المدني"""
+
+    def setUp(self):
+        self.client = Client()
+        self.admin = User.objects.create_superuser('admin_civ', 'admin_civ@test.com', 'pass12345')
+        self.client.force_login(self.admin)
+        self.cat = CourseCategory.objects.create(name='دورات خاصة مدني')
+        self.course = Course.objects.create(name='دورة الذكاء الاصطناعي', category=self.cat, course_number='CIV-101')
+        self.subject = Subject.objects.create(course=self.course, name='بايثون', max_grade=100)
+        self.civilian = Trainee.objects.create(
+            military_number='115566',
+            name='قاسم محمد',
+            category=TraineeCategory.CIVILIAN,
+            force='القوات البرية',
+            unit='لواء القوات الخاصة',
+        )
+        self.officer = Trainee.objects.create(
+            military_number='223344',
+            name='أحمد علي ضابط',
+            category=TraineeCategory.OFFICER,
+            force='القوات البرية',
+            unit='سلاح المشاة',
+        )
+
+    def test_course_session_create_does_not_require_movement_order_for_civilian(self):
+        start_str = (timezone.localdate() + timedelta(days=2)).strftime('%Y-%m-%d')
+        end_str = (timezone.localdate() + timedelta(days=20)).strftime('%Y-%m-%d')
+        res = self.client.post(reverse('training:course_session_create'), {
+            'course': self.course.id,
+            'target_category': SessionTargetGroup.CIVILIAN,
+            'session_code': '4',
+            'start_date': start_str,
+            'end_date': end_str,
+            'status': 'active',
+            'selected_trainees': [self.civilian.military_number],
+            f'rank_{self.civilian.military_number}': 'موظف',
+            f'force_{self.civilian.military_number}': 'القوات البرية',
+            f'unit_{self.civilian.military_number}': 'لواء القوات الخاصة',
+        })
+        self.assertEqual(res.status_code, 302)
+        session = CourseSession.objects.get(course=self.course, session_code='4')
+        en = CourseEnrollment.objects.get(session=session, trainee=self.civilian)
+        self.assertEqual(en.current_force, '')
+        self.assertEqual(en.current_unit, '')
+        self.assertIsNone(en.movement_order_date)
+        self.assertFalse(bool(en.movement_order_file))
+        self.civilian.refresh_from_db()
+        self.assertEqual(self.civilian.force, '')
+        self.assertEqual(self.civilian.unit, '')
+
+    def test_course_session_manage_hides_and_clears_military_fields_for_civilian(self):
+        session = CourseSession.objects.create(
+            course=self.course,
+            target_category=SessionTargetGroup.CIVILIAN,
+            session_code='5',
+            start_date=date(2026, 12, 5),
+            end_date=date(2026, 12, 25),
+            status='completed',
+        )
+        en = CourseEnrollment.objects.create(
+            session=session,
+            trainee=self.civilian,
+            current_rank='موظف',
+            current_force='القوات البرية',
+            current_unit='لواء القوات الخاصة',
+            movement_order_date=date(2026, 12, 12),
+            movement_order_file=SimpleUploadedFile('old.pdf', b'pdf', content_type='application/pdf'),
+            is_dropped=True,
+        )
+
+        # عرض صفحة إدارة الدورة: لا يظهر فيها حقول القوة أو الوحدة أو أمر التحرك للمدني
+        res = self.client.get(reverse('training:course_session_manage', args=[session.id]))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+        self.assertNotIn(f'name="force_{self.civilian.military_number}"', html)
+        self.assertNotIn(f'name="unit_{self.civilian.military_number}"', html)
+        self.assertNotIn(f'name="movement_order_date_{self.civilian.military_number}"', html)
+        self.assertNotIn(f'name="movement_order_file_{self.civilian.military_number}"', html)
+        self.assertNotIn(reverse('training:movement_order', args=[en.id]), html)
+
+        # حفظ التعديلات يمسح أي بيانات عسكرية سابقة عن الطالب المدني
+        post_res = self.client.post(reverse('training:course_session_manage', args=[session.id]), {
+            'update_enrollments': '1',
+            f'rank_{self.civilian.military_number}': 'مهندس',
+            f'force_{self.civilian.military_number}': 'القوات البحرية',
+            f'unit_{self.civilian.military_number}': 'قاعدة بورتسودان البحرية',
+            f'movement_order_date_{self.civilian.military_number}': '2026-12-15',
+            f'movement_order_file_{self.civilian.military_number}': SimpleUploadedFile('new.pdf', b'pdf', content_type='application/pdf'),
+        })
+        self.assertEqual(post_res.status_code, 302)
+        en.refresh_from_db()
+        self.assertEqual(en.current_rank, 'مهندس')
+        self.assertEqual(en.current_force, '')
+        self.assertEqual(en.current_unit, '')
+        self.assertIsNone(en.movement_order_date)
+        self.assertFalse(bool(en.movement_order_file))
+
+    def test_course_session_manage_register_and_add_extra_civilian(self):
+        session = CourseSession.objects.create(
+            course=self.course,
+            target_category=SessionTargetGroup.CIVILIAN,
+            session_code='6',
+            start_date=date(2026, 12, 5),
+            end_date=date(2026, 12, 25),
+            status='active',
+        )
+        # تسجيل دارس مدني جديد وإلحاقه بالدورة
+        res_new = self.client.post(reverse('training:course_session_manage', args=[session.id]), {
+            'register_and_enroll_new_trainee': '1',
+            'military_number': '889900',
+            'category': TraineeCategory.CIVILIAN,
+            'name': 'سعيد مدني',
+            'new_rank': 'باحث',
+            'new_force': 'القوات البرية',
+            'new_unit': 'سلاح المشاة',
+            'new_movement_order_date': '2026-12-10',
+            'new_movement_order_file': SimpleUploadedFile('mov.pdf', b'pdf', content_type='application/pdf'),
+            'enroll_in_session': '1',
+        })
+        self.assertEqual(res_new.status_code, 302)
+        t_new = Trainee.objects.get(military_number='889900')
+        en_new = CourseEnrollment.objects.get(session=session, trainee=t_new)
+        self.assertEqual(t_new.force, '')
+        self.assertEqual(t_new.unit, '')
+        self.assertEqual(en_new.current_force, '')
+        self.assertEqual(en_new.current_unit, '')
+        self.assertIsNone(en_new.movement_order_date)
+        self.assertFalse(bool(en_new.movement_order_file))
+
+        # إلحاق مدني من قاعدة البيانات
+        res_extra = self.client.post(reverse('training:course_session_manage', args=[session.id]), {
+            'add_extra_trainees': '1',
+            'extra_trainees': [self.civilian.military_number],
+            f'extra_rank_{self.civilian.military_number}': 'موظف',
+            f'extra_force_{self.civilian.military_number}': 'القوات البرية',
+            f'extra_unit_{self.civilian.military_number}': 'سلاح المشاة',
+            f'extra_movement_order_date_{self.civilian.military_number}': '2026-12-11',
+            f'extra_movement_order_file_{self.civilian.military_number}': SimpleUploadedFile('ext.pdf', b'pdf', content_type='application/pdf'),
+        })
+        self.assertEqual(res_extra.status_code, 302)
+        en_extra = CourseEnrollment.objects.get(session=session, trainee=self.civilian)
+        self.assertEqual(en_extra.current_force, '')
+        self.assertEqual(en_extra.current_unit, '')
+        self.assertIsNone(en_extra.movement_order_date)
+        self.assertFalse(bool(en_extra.movement_order_file))
+
+    def test_mixed_session_keeps_military_fields_for_officer_and_hides_for_civilian(self):
+        session = CourseSession.objects.create(
+            course=self.course,
+            target_category=SessionTargetGroup.JOINT,
+            session_code='7',
+            start_date=date(2026, 12, 5),
+            end_date=date(2026, 12, 25),
+            status='completed',
+        )
+        en_civ = CourseEnrollment.objects.create(session=session, trainee=self.civilian, current_rank='موظف')
+        en_off = CourseEnrollment.objects.create(
+            session=session, trainee=self.officer, current_rank='نقيب',
+            current_force='القوات البرية', current_unit='سلاح المشاة',
+            is_dropped=True,
+        )
+        res = self.client.get(reverse('training:course_session_manage', args=[session.id]))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+        # الضابط يمتلك الحقول وزر أمر التحرك
+        self.assertIn(f'name="force_{self.officer.military_number}"', html)
+        self.assertIn(f'name="unit_{self.officer.military_number}"', html)
+        self.assertIn(f'name="movement_order_date_{self.officer.military_number}"', html)
+        self.assertIn(f'name="movement_order_file_{self.officer.military_number}"', html)
+        self.assertIn(reverse('training:movement_order', args=[en_off.id]), html)
+        # المدني لا يمتلكها
+        self.assertNotIn(f'name="force_{self.civilian.military_number}"', html)
+        self.assertNotIn(f'name="unit_{self.civilian.military_number}"', html)
+        self.assertNotIn(f'name="movement_order_date_{self.civilian.military_number}"', html)
+        self.assertNotIn(f'name="movement_order_file_{self.civilian.military_number}"', html)
+        self.assertNotIn(reverse('training:movement_order', args=[en_civ.id]), html)
+
+    def test_civilian_complete_data_without_unit_and_movement_order_blocked(self):
+        session = CourseSession.objects.create(
+            course=self.course,
+            target_category=SessionTargetGroup.CIVILIAN,
+            session_code='8',
+            start_date=date(2026, 12, 5),
+            end_date=date(2026, 12, 25),
+            status='completed',
+        )
+        en = CourseEnrollment.objects.create(
+            session=session,
+            trainee=self.civilian,
+            current_rank='',
+            current_force='',
+            current_unit='',
+            attendance_score=10,
+            total_score=90,
+            percentage=90,
+            grade_label='ممتاز',
+            is_graded=True,
+        )
+        TraineeSubjectGrade.objects.create(enrollment=en, subject=self.subject, score=80)
+        self.assertTrue(en.has_complete_data_and_grades)
+
+        # صفحة رصد الدرجات لا تعرض زر أمر التحرك ولا شارة الوحدة ناقصة للمدني
+        res_entry = self.client.get(reverse('training:results_entry', args=[session.id]))
+        self.assertEqual(res_entry.status_code, 200)
+        entry_html = res_entry.content.decode('utf-8')
+        self.assertNotIn('الوحدة ناقصة', entry_html)
+        self.assertNotIn(reverse('training:movement_order', args=[en.id]), entry_html)
+
+        # الوصول المباشر إلى رابط أمر التحرك للطالب المدني يعيد التوجيه برسالة تنبيه
+        res_mov = self.client.get(reverse('training:movement_order', args=[en.id]))
+        self.assertEqual(res_mov.status_code, 302)
+
+    def test_quick_add_api_ignores_force_and_unit_for_civilian(self):
+        import json
+        res = self.client.post(
+            reverse('training:trainee_quick_add_api'),
+            data=json.dumps({
+                'military_number': '556677',
+                'name': 'علي مدني',
+                'category': TraineeCategory.CIVILIAN,
+                'rank': 'موظف',
+                'force': 'القوات البرية',
+                'unit': 'سلاح المشاة',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(res.status_code, 200)
+        payload = res.json()
+        self.assertTrue(payload['success'])
+        self.assertEqual(payload['trainee']['force'], '')
+        self.assertEqual(payload['trainee']['unit'], '')
+        t = Trainee.objects.get(military_number='556677')
+        self.assertEqual(t.force, '')
+        self.assertEqual(t.unit, '')
+
+
+class CoursesCatalogSmartSearchTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.institute = Institute.objects.create(name='معهد الاختبار', code='TST-1', is_active=True)
+        self.user = User.objects.create_user(username='catalog_admin', password='Password123!')
+        UserProfile.objects.update_or_create(
+            user=self.user,
+            defaults={'role': UserRole.ADMIN, 'institute': self.institute},
+        )
+        self.client.force_login(self.user)
+
+        self.cat_guide = CourseCategory.objects.create(name='دورات مرشد', institute=self.institute)
+        self.cat_special = CourseCategory.objects.create(name='دورات خاصة', institute=self.institute)
+
+        self.course1 = Course.objects.create(
+            institute=self.institute,
+            category=self.cat_guide,
+            course_number='GUIDE-005',
+            name='أساسيات الحاسوب',
+        )
+        self.course2 = Course.objects.create(
+            institute=self.institute,
+            category=self.cat_special,
+            course_number='22',
+            name='دورة شبكات متقدمة',
+        )
+        Subject.objects.create(course=self.course1, name='وورد', code='W-01', credit_hours=10, max_grade=100)
+
+    def test_courses_catalog_includes_all_courses_for_smart_search(self):
+        response = self.client.get(reverse('training:courses_catalog'), {'category_id': self.cat_guide.id, 'q': 'شبكات'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('all_courses_search_json', response.context)
+        self.assertEqual(response.context['initial_search_query'], 'شبكات')
+
+        payload = json.loads(response.context['all_courses_search_json'])
+        by_id = {item['id']: item for item in payload}
+        self.assertIn(self.course1.id, by_id)
+        self.assertIn(self.course2.id, by_id)
+        self.assertEqual(by_id[self.course1.id]['course_number'], 'GUIDE-005')
+        self.assertEqual(by_id[self.course1.id]['subjects_count'], 1)
+        self.assertEqual(by_id[self.course1.id]['total_hours'], 10)
+        self.assertEqual(by_id[self.course2.id]['category_name'], 'دورات خاصة')
+
+        html = response.content.decode('utf-8')
+        self.assertIn('id="courseSmartSearchInput"', html)
+        self.assertIn('ALL_CATALOG_COURSES', html)
+
+
+class GlobalSmartSearchTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.institute = Institute.objects.create(name='معهد الذكاء', code='SMT-1', is_active=True)
+        self.user = User.objects.create_user(username='smart_admin', password='Password123!')
+        UserProfile.objects.update_or_create(
+            user=self.user,
+            defaults={'role': UserRole.ADMIN, 'institute': self.institute},
+        )
+        self.client.force_login(self.user)
+
+        self.trainee = Trainee.objects.create(
+            institute=self.institute,
+            military_number='98765',
+            name='أحمد مصطفى إبراهيم',
+            category=TraineeCategory.OFFICER,
+            unit='إدارة نظم المعلومات',
+            force='القوات البرية',
+        )
+        self.cat = CourseCategory.objects.create(name='دورات خاصة', institute=self.institute)
+        self.course = Course.objects.create(
+            institute=self.institute,
+            category=self.cat,
+            course_number='SPEC-022',
+            name='أمن المعلومات والشبكات',
+        )
+        self.session = CourseSession.objects.create(
+            institute=self.institute,
+            course=self.course,
+            session_code='2026-022',
+            start_date=date(2026, 1, 1),
+            end_date=date(2026, 2, 1),
+            status='active',
+        )
+
+    def test_smart_search_q_helper_normalizes_arabic_and_digits(self):
+        from apps.core.search_utils import build_smart_search_q, normalize_search_text
+
+        self.assertEqual(normalize_search_text('أَحْمَدُ ٢٢'), 'احمد 22')
+        q1 = build_smart_search_q('ابراهيم احمد مصطفي', ['name'])
+        self.assertTrue(Trainee.objects.filter(q1).filter(pk=self.trainee.pk).exists())
+
+        q2 = build_smart_search_q('٩٨٧٦٥', ['military_number'])
+        self.assertTrue(Trainee.objects.filter(q2).filter(pk=self.trainee.pk).exists())
+
+        q3 = build_smart_search_q('اداره نظم', ['unit'])
+        self.assertTrue(Trainee.objects.filter(q3).filter(pk=self.trainee.pk).exists())
+
+    def test_trainees_list_and_results_center_smart_search(self):
+        res_trainees = self.client.get(reverse('training:trainees_list'), {'q': 'احمد مصطفي'})
+        self.assertEqual(res_trainees.status_code, 200)
+        html_trainees = res_trainees.content.decode('utf-8')
+        self.assertIn('smart-search.js', html_trainees)
+        self.assertIn('أحمد مصطفى إبراهيم', html_trainees)
+
+        res_trainees_digits = self.client.get(reverse('training:trainees_list'), {'q': '٩٨٧٦٥'})
+        self.assertEqual(res_trainees_digits.status_code, 200)
+        self.assertIn('أحمد مصطفى إبراهيم', res_trainees_digits.content.decode('utf-8'))
+
+        res_center = self.client.get(reverse('training:results_center'), {'session_q': 'امن شبكات'})
+        self.assertEqual(res_center.status_code, 200)
+        self.assertIn('2026-022', res_center.content.decode('utf-8'))
+
+    def test_trainee_autocomplete_api_returns_all_matching_suggestions(self):
+        Trainee.objects.create(
+            institute=self.institute,
+            military_number='98766',
+            name='محمد أحمد علي',
+            category=TraineeCategory.OFFICER,
+            unit='سلاح الصيانة',
+            force='القوات البرية',
+        )
+        ac_url = reverse('training:trainee_autocomplete_api')
+        res_name = self.client.get(ac_url, {'q': 'احم'})
+        self.assertEqual(res_name.status_code, 200)
+        data_name = res_name.json()
+        self.assertEqual(len(data_name['results']), 2)
+        mils = {item['military_number'] for item in data_name['results']}
+        self.assertEqual(mils, {'98765', '98766'})
+
+        res_digits = self.client.get(ac_url, {'q': '٩٨٧٦'})
+        self.assertEqual(res_digits.status_code, 200)
+        self.assertEqual(len(res_digits.json()['results']), 2)
+
+        res_exact_mil = self.client.get(ac_url, {'q': '98766'})
+        self.assertEqual(res_exact_mil.status_code, 200)
+        self.assertEqual(res_exact_mil.json()['results'][0]['military_number'], '98766')
+
+        page = self.client.get(reverse('training:trainees_list'))
+        self.assertIn('id="traineeAutocompleteMenu"', page.content.decode('utf-8'))
+        self.assertIn('ac-mil-badge', page.content.decode('utf-8'))
+
+
+class MasterDetailLookupsTests(TestCase):
+    """اختبارات واجهة وخدمات إدارة القوائم المرجعية المترابطة (Master-Detail)"""
+
+    def setUp(self):
+        self.client = Client()
+        self.institute = Institute.objects.create(
+            name='معهد الاختبار المرجعي',
+            code='TEST-INST-MD',
+            is_active=True,
+        )
+        self.admin_user = User.objects.create_user(
+            username='admin_md_test',
+            password='Password123!',
+            is_staff=True,
+        )
+        self.admin_user.profile.role = UserRole.ADMIN
+        self.admin_user.profile.institute = self.institute
+        self.admin_user.profile.save()
+
+        self.regular_user = User.objects.create_user(
+            username='reg_md_test',
+            password='Password123!',
+            is_staff=False,
+        )
+        self.regular_user.profile.role = UserRole.REGULAR
+        self.regular_user.profile.institute = self.institute
+        self.regular_user.profile.save()
+
+    def test_admin_permissions_required_for_lookup_apis(self):
+        self.client.force_login(self.regular_user)
+        res_masters = self.client.get(reverse('training:api_lookup_masters'), {'group_type': 'force_unit'})
+        self.assertNotEqual(res_masters.status_code, 200)
+
+        res_create = self.client.post(
+            reverse('training:api_lookup_detail_create'),
+            data=json.dumps({'master_id': 1, 'name': 'وحدة اختبار'}),
+            content_type='application/json',
+        )
+        self.assertNotEqual(res_create.status_code, 200)
+
+    def test_details_require_master_and_return_only_children(self):
+        self.client.force_login(self.admin_user)
+        # 1. Fetching details without master_id must return 400
+        res_no_master = self.client.get(reverse('training:api_lookup_details'))
+        self.assertEqual(res_no_master.status_code, 400)
+
+        # 2. Load masters for exam_purpose and force_unit
+        for grp in ('exam_purpose', 'force_unit', 'state_city'):
+            res_masters = self.client.get(reverse('training:api_lookup_masters'), {'group_type': grp})
+            self.assertEqual(res_masters.status_code, 200)
+            masters = res_masters.json()['masters']
+            self.assertTrue(len(masters) >= 3)
+            first_master = masters[0]
+            second_master = masters[1]
+
+            # 3. Fetch details for first_master only
+            res_details = self.client.get(reverse('training:api_lookup_details'), {'master_id': first_master['id']})
+            self.assertEqual(res_details.status_code, 200)
+            details = res_details.json()['details']
+            self.assertTrue(len(details) > 0)
+            self.assertTrue(all(d['master_id'] == first_master['id'] for d in details))
+            self.assertFalse(any(d['master_id'] == second_master['id'] for d in details))
+
+    def test_create_edit_and_disable_detail_preserves_historical_records(self):
+        from apps.core.lookups import get_active_lookups_dict
+        from apps.core.models import LookupMaster, LookupDetail
+
+        self.client.force_login(self.admin_user)
+        res_masters = self.client.get(reverse('training:api_lookup_masters'), {'group_type': 'state_city'})
+        self.assertEqual(res_masters.status_code, 200)
+        khartoum = next(m for m in res_masters.json()['masters'] if m['name'] == 'الخرطوم')
+
+        # Create new detail auto-linked to Khartoum
+        res_add = self.client.post(
+            reverse('training:api_lookup_detail_create'),
+            data=json.dumps({'master_id': khartoum['id'], 'name': 'كرري الجديدة'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_add.status_code, 200)
+        created = res_add.json()['detail']
+        self.assertEqual(created['master_id'], khartoum['id'])
+
+        # Duplicate under same master must fail
+        res_dup = self.client.post(
+            reverse('training:api_lookup_detail_create'),
+            data=json.dumps({'master_id': khartoum['id'], 'name': 'كرري الجديدة'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_dup.status_code, 400)
+
+        # Edit detail
+        res_edit = self.client.post(
+            reverse('training:api_lookup_detail_update', kwargs={'detail_id': created['id']}),
+            data=json.dumps({'name': 'كرري المحدثة'}),
+            content_type='application/json',
+        )
+        self.assertEqual(res_edit.status_code, 200)
+        self.assertEqual(res_edit.json()['detail']['name'], 'كرري المحدثة')
+
+        # Link a historical Trainee record to this state/city
+        trainee = Trainee.objects.create(
+            institute=self.institute,
+            military_number='55443322',
+            name='دارس اختبار مرجعي',
+            category=TraineeCategory.OFFICER,
+            residence_state='الخرطوم',
+            residence_city='كرري المحدثة',
+        )
+
+        # Disable detail (soft-archive, does not delete or break Trainee)
+        res_toggle = self.client.post(
+            reverse('training:api_lookup_detail_toggle', kwargs={'detail_id': created['id']})
+        )
+        self.assertEqual(res_toggle.status_code, 200)
+        toggled = res_toggle.json()['detail']
+        self.assertFalse(toggled['is_active'])
+        self.assertEqual(toggled['usage_count'], 1)
+
+        # Historical Trainee record remains intact
+        trainee.refresh_from_db()
+        self.assertEqual(trainee.residence_city, 'كرري المحدثة')
+
+        # Disabled item is excluded from active dropdowns but still returned in admin details list
+        active_dict = get_active_lookups_dict(institute=self.institute)
+        self.assertNotIn('كرري المحدثة', active_dict['state_city']['الخرطوم'])
+
+        res_admin_list = self.client.get(reverse('training:api_lookup_details'), {'master_id': khartoum['id']})
+        self.assertTrue(any(d['name'] == 'كرري المحدثة' and not d['is_active'] for d in res_admin_list.json()['details']))
+
+    def test_admin_dashboard_renders_renamed_tab_and_master_detail_ui(self):
+        self.client.force_login(self.admin_user)
+        res = self.client.get(reverse('training:admin_dashboard'))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+        self.assertIn('التصنيفات والقوائم المرجعية', html)
+        self.assertIn('id="masterDetailLookupsCard"', html)
+        self.assertIn('id="lookupDetailsSection"', html)
+
+
+class ForcePasswordChangeTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.institute = Institute.objects.create(name='معهد الاختبار', code='test_inst_pw')
+        self.admin_user = User.objects.create_user(
+            username='admin_pw_creator',
+            password='AdminPassword123!',
+            first_name='مدير',
+            last_name='النظام',
+            is_staff=True,
+        )
+        self.admin_user.profile.role = UserRole.ADMIN
+        self.admin_user.profile.institute = self.institute
+        self.admin_user.profile.can_manage_users = True
+        self.admin_user.profile.save()
+
+    def test_admin_created_user_must_change_password_on_first_login(self):
+        self.client.force_login(self.admin_user)
+        create_res = self.client.post(reverse('training:user_create'), {
+            'username': 'new_created_user',
+            'password': 'TempPassword123!',
+            'first_name': 'مستخدم',
+            'last_name': 'جديد',
+            'email': 'new_user_pw@example.com',
+            'role': UserRole.REGULAR,
+            'is_active': True,
+        })
+        self.assertEqual(create_res.status_code, 302)
+
+        new_user = User.objects.get(username='new_created_user')
+        self.assertTrue(new_user.profile.must_change_password)
+
+        # Logout admin and login as newly created user
+        self.client.logout()
+        login_res = self.client.post(reverse('training:login'), {
+            'username': 'new_created_user',
+            'password': 'TempPassword123!',
+        })
+        self.assertRedirects(login_res, reverse('training:force_password_change'))
+
+        # Middleware blocks access to home before password change
+        home_res = self.client.get(reverse('training:home'))
+        self.assertRedirects(home_res, reverse('training:force_password_change'))
+
+        # Rejects keeping the same temporary password
+        same_res = self.client.post(reverse('training:force_password_change'), {
+            'current_password': 'TempPassword123!',
+            'new_password': 'TempPassword123!',
+            'confirm_password': 'TempPassword123!',
+        })
+        self.assertEqual(same_res.status_code, 200)
+        new_user.refresh_from_db()
+        self.assertTrue(new_user.profile.must_change_password)
+
+        # Accepts valid new password, clears flag, keeps session logged in, and redirects home
+        change_res = self.client.post(reverse('training:force_password_change'), {
+            'current_password': 'TempPassword123!',
+            'new_password': 'MyNewStrongPassword456!',
+            'confirm_password': 'MyNewStrongPassword456!',
+        })
+        self.assertRedirects(change_res, reverse('training:home'))
+
+        new_user.refresh_from_db()
+        self.assertFalse(new_user.profile.must_change_password)
+        self.assertTrue(new_user.check_password('MyNewStrongPassword456!'))
+
+        # Subsequent access to home works normally
+        home_ok = self.client.get(reverse('training:home'))
+        self.assertEqual(home_ok.status_code, 200)
+
+
+
+
 
 
 

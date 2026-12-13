@@ -13,6 +13,9 @@ from apps.core.models import (
     ActivityCategory,
     ActivityLog,
     log_activity,
+    LookupGroupType,
+    LookupMaster,
+    LookupDetail,
 )
 
 from apps.trainees.models import (
@@ -55,6 +58,9 @@ __all__ = [
     'ActivityCategory',
     'ActivityLog',
     'log_activity',
+    'LookupGroupType',
+    'LookupMaster',
+    'LookupDetail',
     'TraineeCategory',
     'Trainee',
     'TraineeRelative',

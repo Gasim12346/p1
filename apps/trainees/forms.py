@@ -24,6 +24,13 @@ NCO_RANKS = [
     'مساعد',
 ]
 
+SOLDIER_RANKS = [
+    'جندي',
+    'جندي أول',
+    'وكيل عريف',
+    'عريف',
+]
+
 CIVILIAN_TITLES = [
     'موظف مدني',
     'أخصائي',
@@ -133,14 +140,14 @@ class TraineeForm(forms.ModelForm):
     class Meta:
         model = Trainee
         fields = [
-            'military_number', 'category', 'name', 'batch', 'phone',
+            'category', 'military_number', 'name', 'batch', 'phone',
             'residence_state', 'residence_city', 'residence_neighborhood',
             'residence_block', 'residence_house_number'
         ]
         widgets = {
             'military_number': forms.TextInput(attrs={
                 'class': 'form-control form-control-lg font-monospace',
-                'placeholder': 'أدخل النمرة (أرقام فقط، مثال: 10425)',
+                'placeholder': 'أدخل رقم البطاقة (أرقام فقط، مثال: 10425)',
                 'pattern': '[0-9]+',
                 'inputmode': 'numeric',
                 'oninput': "this.value = this.value.replace(/[^0-9]/g, '')",
@@ -159,8 +166,8 @@ class TraineeForm(forms.ModelForm):
             }),
         }
         labels = {
-            'military_number': 'النمرة (أرقام فقط) *',
             'category': 'التصنيف *',
+            'military_number': 'رقم البطاقة *',
             'name': 'الاسم الكامل *',
             'batch': 'الدفعة (رقمي)',
             'phone': 'رقم الهاتف',

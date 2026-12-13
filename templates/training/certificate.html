@@ -27,48 +27,64 @@
             align-items: center;
             min-height: 100vh;
             font-family: 'Calibri', 'Segoe UI', Tahoma, Arial, sans-serif;
+            color: #000000;
+        }
+
+        /* Controls (Hidden during print) */
+        .no-print {
+            margin-bottom: 18px;
+            display: flex;
+            gap: 12px;
+            z-index: 9999;
+            flex-wrap: wrap;
+            justify-content: center;
         }
 
         /* Certificate Document (A4 Landscape: 297mm x 210mm) */
+        .certificate-wrapper {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            width: 100%;
+        }
+
         .certificate-page {
             width: 297mm;
+            height: 210mm;
+            max-height: 210mm;
             min-height: 210mm;
             background: #ffffff;
-            padding: {{ layout.page_padding_top|default:12 }}mm {{ layout.page_padding_horizontal|default:18 }}mm {{ layout.page_padding_bottom|default:12 }}mm {{ layout.page_padding_horizontal|default:18 }}mm !important;
+            padding: {{ layout.page_padding_top|default:10 }}mm {{ layout.page_padding_horizontal|default:16 }}mm {{ layout.page_padding_bottom|default:10 }}mm {{ layout.page_padding_horizontal|default:16 }}mm !important;
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
             display: flex;
             flex-direction: column;
             justify-content: space-between;
             position: relative;
             color: #000000;
-        }
-
-        /* Controls (Hidden during print) */
-        .no-print {
-            margin-bottom: 15px;
-            display: flex;
-            gap: 10px;
-            z-index: 9999;
+            box-sizing: border-box;
+            overflow: hidden;
+            transition: transform 0.2s ease;
         }
 
         /* 1. Header Layout */
         .cert-header {
             display: flex;
             justify-content: space-between;
-            align-items: flex-start;
+            align-items: center;
             width: 100%;
-            margin-bottom: {{ layout.header_margin_bottom|default:6 }}mm !important;
+            margin-bottom: {{ layout.header_margin_bottom|default:3 }}mm !important;
         }
 
         .logo-right-box {
-            width: 82mm;
+            width: 62mm;
             text-align: right;
             display: flex;
             align-items: center;
             justify-content: flex-start;
         }
         .logo-right-box img {
-            height: {{ cert_settings.logo_height_mm|default:56 }}mm;
+            height: {{ cert_settings.logo_height_mm|default:45 }}mm;
+            max-height: 46mm;
             width: auto;
             max-width: 100%;
             object-fit: contain;
@@ -77,46 +93,47 @@
         .title-center-box {
             flex-grow: 1;
             text-align: {{ layout.header_align|default:'center' }} !important;
-            padding-top: 1mm;
+            padding: 0 4mm;
         }
 
         .logo-left-box {
-            width: 82mm;
+            width: 62mm;
             text-align: left;
             display: flex;
             align-items: center;
             justify-content: flex-end;
         }
         .logo-left-box img {
-            height: {{ cert_settings.logo_height_mm|default:56 }}mm;
+            height: {{ cert_settings.logo_height_mm|default:45 }}mm;
+            max-height: 46mm;
             width: auto;
             max-width: 100%;
             object-fit: contain;
         }
 
         .bismillah {
-            font-size: {{ layout.bismillah_size|default:15 }}pt !important;
+            font-size: {{ layout.bismillah_size|default:14 }}pt !important;
             font-family: 'Amiri', 'Traditional Arabic', serif;
             color: #000000;
             margin-bottom: {{ layout.bismillah_margin_bottom|default:2 }}mm !important;
         }
 
         .main-heading-1 {
-            font-size: {{ layout.header_line1_size|default:32 }}pt !important;
+            font-size: {{ layout.header_line1_size|default:17 }}pt !important;
             font-weight: bold;
             color: #000000;
             text-decoration: underline;
-            text-underline-offset: 6px;
+            text-underline-offset: 4px;
             margin: 0;
             line-height: 1.35;
         }
 
         .main-heading-2 {
-            font-size: {{ layout.header_line2_size|default:32 }}pt !important;
+            font-size: {{ layout.header_line2_size|default:17 }}pt !important;
             font-weight: bold;
             color: #000000;
             text-decoration: underline;
-            text-underline-offset: 6px;
+            text-underline-offset: 4px;
             margin: 0;
             line-height: 1.35;
         }
@@ -124,38 +141,38 @@
         /* 2. Word "شهــــــادة" */
         .cert-word-wrapper {
             text-align: {{ layout.title_align|default:'center' }} !important;
-            margin: {{ layout.title_margin_top|default:3 }}mm 0 {{ layout.title_margin_bottom|default:4 }}mm 0 !important;
+            margin: {{ layout.title_margin_top|default:2 }}mm 0 {{ layout.title_margin_bottom|default:3 }}mm 0 !important;
         }
 
         .cert-word {
-            color: #FF0000;
-            font-size: {{ layout.title_size|default:40 }}pt !important;
+            color: {{ cert_settings.cert_title_color|default:'#FF0000' }};
+            font-size: {{ layout.title_size|default:34 }}pt !important;
             font-weight: bold;
             text-decoration: underline;
-            text-underline-offset: 8px;
-            text-decoration-color: #FF0000;
+            text-underline-offset: 6px;
+            text-decoration-color: {{ cert_settings.cert_title_color|default:'#FF0000' }};
             display: inline-block;
             line-height: 1;
         }
 
         /* 3. Certificate Statement */
         .cert-p1 {
-            font-size: {{ layout.body_text_size|default:15.5 }}pt !important;
+            font-size: {{ layout.body_text_size|default:15 }}pt !important;
             font-weight: bold;
-            line-height: {{ layout.body_line_height|default:2.2 }} !important;
+            line-height: {{ layout.body_line_height|default:1.85 }} !important;
             text-align: {{ layout.body_align|default:'justify' }} !important;
             text-justify: inter-word;
-            margin: 0 0 {{ layout.body_margin_bottom|default:3 }}mm 0 !important;
+            margin: 0 0 {{ layout.body_margin_bottom|default:2 }}mm 0 !important;
             color: #000000;
         }
 
         .cert-p2 {
-            font-size: {{ layout.body_text_size|default:15.5 }}pt !important;
+            font-size: {{ layout.body_text_size|default:15 }}pt !important;
             font-weight: bold;
-            line-height: {{ layout.body_line_height|default:2.2 }} !important;
+            line-height: {{ layout.body_line_height|default:1.85 }} !important;
             text-align: {{ layout.body_align|default:'justify' }} !important;
             text-justify: inter-word;
-            margin: 0 0 {{ layout.body_margin_bottom|default:5 }}mm 0 !important;
+            margin: 0 0 {{ layout.body_margin_bottom|default:4 }}mm 0 !important;
             color: #000000;
         }
 
@@ -163,35 +180,69 @@
             color: #FF0000;
         }
 
-        /* 4. Signatures Table */
-        .sig-table {
+        /* 4. Signatures Section (Identical Right-Aligned Formatting Across All 3 Blocks) */
+        .sig-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            align-items: start;
             width: 100%;
-            border-collapse: collapse;
-            margin-top: {{ layout.signers_margin_top|default:2 }}mm !important;
+            margin-top: {{ layout.signers_margin_top|default:5 }}mm !important;
+            padding-top: 6mm;
+            box-sizing: border-box;
         }
 
-        .sig-table td {
-            vertical-align: top;
-            padding: 2px 4px;
-            font-size: {{ layout.signers_font_size|default:15 }}pt !important;
-            font-weight: bold;
-            color: #000000;
-            line-height: 1.35;
+        .sig-col {
+            display: flex;
+            align-items: flex-start;
+            box-sizing: border-box;
         }
 
-        .sig-right {
-            text-align: right;
+        .sig-col.sig-right {
+            justify-content: flex-start;
             padding-right: 5mm;
         }
 
-        .sig-left {
-            text-align: left;
+        .sig-col.sig-center {
+            justify-content: center;
+        }
+
+        .sig-col.sig-left {
+            justify-content: flex-end;
             padding-left: 5mm;
         }
 
-        .sig-center {
-            text-align: center;
-            padding-top: 5mm;
+        .sig-inner {
+            display: inline-flex;
+            flex-direction: column;
+            text-align: right !important;
+            font-size: {{ layout.signers_font_size|default:14 }}pt !important;
+            font-weight: bold;
+            color: #000000;
+            line-height: 1.38;
+        }
+
+        .sig-inner-center {
+            position: relative;
+        }
+
+        .sig-approval-prefix {
+            position: absolute;
+            bottom: 100%;
+            right: 0;
+            margin-bottom: 2px;
+            white-space: nowrap !important;
+            font-size: 1.05em;
+            font-weight: bold;
+            text-align: right !important;
+            line-height: 1.2;
+        }
+
+        .sig-rank,
+        .sig-name,
+        .sig-title {
+            white-space: nowrap !important;
+            text-align: right !important;
+            display: block;
         }
 
         /* 5. Footer: Station, Date & Seal */
@@ -199,48 +250,126 @@
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            margin-top: {{ layout.footer_margin_top|default:3 }}mm !important;
-            padding: 0 5mm;
+            margin-top: {{ layout.footer_margin_top|default:2 }}mm !important;
+            padding: 0 2mm;
         }
 
         .station-date-box {
             text-align: right;
-            font-size: {{ layout.footer_font_size|default:15 }}pt !important;
+            font-size: {{ layout.footer_font_size|default:13 }}pt !important;
             font-weight: bold;
             color: #000000;
-            line-height: 1.5;
+            line-height: 1.4;
         }
 
         .green-seal-warning {
             color: #00B050;
-            font-size: {{ layout.footer_font_size|default:15 }}pt !important;
+            font-size: {{ layout.footer_font_size|default:13 }}pt !important;
             font-weight: bold;
             text-align: center;
-            margin-top: 3mm;
+            margin-top: 2mm;
             margin-bottom: 0;
         }
 
-        /* Print Media Styles */
+        /* Print Media Styles (Strict A4 Landscape, 1 Page) */
+        @page {
+            size: A4 landscape;
+            margin: 0;
+        }
+
         @media print {
-            body {
-                background: none !important;
-                padding: 0 !important;
+            html, body {
+                width: 297mm !important;
+                height: 210mm !important;
+                max-width: 297mm !important;
+                max-height: 210mm !important;
                 margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                overflow: hidden !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
             .no-print {
                 display: none !important;
             }
+            .certificate-wrapper {
+                width: 297mm !important;
+                height: 210mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
             .certificate-page {
+                width: 297mm !important;
+                height: 210mm !important;
+                max-height: 210mm !important;
+                min-height: 210mm !important;
                 box-shadow: none !important;
                 border: none !important;
-                width: 100% !important;
-                min-height: 100% !important;
-                padding: {{ layout.page_padding_top|default:10 }}mm {{ layout.page_padding_horizontal|default:15 }}mm {{ layout.page_padding_bottom|default:10 }}mm {{ layout.page_padding_horizontal|default:15 }}mm !important;
-                page-break-inside: avoid;
+                margin: 0 !important;
+                padding: {{ layout.page_padding_top|default:10 }}mm {{ layout.page_padding_horizontal|default:16 }}mm {{ layout.page_padding_bottom|default:10 }}mm {{ layout.page_padding_horizontal|default:16 }}mm !important;
+                page-break-inside: avoid !important;
+                page-break-before: avoid !important;
+                page-break-after: avoid !important;
+                break-inside: avoid !important;
+                break-after: avoid !important;
+                overflow: hidden !important;
+                transform: none !important;
             }
-            @page {
-                size: A4 landscape;
-                margin: 0;
+            .sig-grid {
+                display: grid !important;
+                grid-template-columns: 1fr 1fr 1fr !important;
+                align-items: start !important;
+                width: 100% !important;
+                margin-top: {{ layout.signers_margin_top|default:5 }}mm !important;
+                padding-top: 6mm !important;
+                box-sizing: border-box !important;
+            }
+            .sig-col {
+                display: flex !important;
+                align-items: flex-start !important;
+                box-sizing: border-box !important;
+            }
+            .sig-col.sig-right {
+                justify-content: flex-start !important;
+                padding-right: 5mm !important;
+            }
+            .sig-col.sig-center {
+                justify-content: center !important;
+            }
+            .sig-col.sig-left {
+                justify-content: flex-end !important;
+                padding-left: 5mm !important;
+            }
+            .sig-inner {
+                display: inline-flex !important;
+                flex-direction: column !important;
+                text-align: right !important;
+                font-size: {{ layout.signers_font_size|default:14 }}pt !important;
+                font-weight: bold !important;
+                color: #000000 !important;
+                line-height: 1.38 !important;
+            }
+            .sig-inner-center {
+                position: relative !important;
+            }
+            .sig-approval-prefix {
+                position: absolute !important;
+                bottom: 100% !important;
+                right: 0 !important;
+                margin-bottom: 2px !important;
+                white-space: nowrap !important;
+                font-size: 1.05em !important;
+                font-weight: bold !important;
+                text-align: right !important;
+                line-height: 1.2 !important;
+            }
+            .sig-rank,
+            .sig-name,
+            .sig-title {
+                white-space: nowrap !important;
+                text-align: right !important;
+                display: block !important;
             }
         }
     </style>
@@ -253,116 +382,151 @@
             <i class="bi bi-printer-fill fs-5"></i>
             <span>طباعة الشهادة الرسمية (Print / PDF)</span>
         </button>
+        <button onclick="toggleFitScreen()" id="btnFitScreen" class="btn btn-outline-light btn-lg rounded-pill px-4 d-inline-flex align-items-center gap-2">
+            <i class="bi bi-arrows-fullscreen fs-5"></i>
+            <span id="fitText">ملاءمة حجم الشاشة</span>
+        </button>
         <button onclick="window.close()" class="btn btn-outline-light btn-lg rounded-pill px-4">
             إغلاق
         </button>
     </div>
 
-    <!-- Official Certificate Document Page -->
-    <div class="certificate-page">
-        
-        <!-- Header -->
-        <div class="cert-header">
-            <!-- Right Logo: صقر الجديان أو الشعار المخصص المعتمد -->
-            <div class="logo-right-box">
-                {% if cert_settings.right_logo_url %}
-                    <img src="{{ cert_settings.right_logo_url }}" alt="شعار الشهادة الأيمن">
+    <!-- Official Certificate Document Page (A4 Landscape) -->
+    <div class="certificate-wrapper">
+        <div class="certificate-page" id="certPage">
+            
+            <!-- Header -->
+            <div class="cert-header">
+                <!-- Right Logo: صقر الجديان أو الشعار المخصص المعتمد -->
+                <div class="logo-right-box">
+                    {% if cert_settings.right_logo_url %}
+                        <img src="{{ cert_settings.right_logo_url }}" alt="شعار الشهادة الأيمن">
+                    {% else %}
+                        <img src="{% static 'img/sudan_crest.png' %}" alt="شعار جمهورية السودان">
+                    {% endif %}
+                </div>
+
+                <!-- Center Headings -->
+                <div class="title-center-box">
+                    <div class="bismillah">{{ cert_settings.bismillah_text|default:"بسم الله الرحمن الرحيم" }}</div>
+                    <div class="main-heading-1">{{ cert_settings.header_line_1|default:"إدارة نظم المعلومات والإحصاء" }}</div>
+                    <div class="main-heading-2">{{ cert_settings.header_line_2|default:"معهد نظم المعلومات والإحصاء" }}</div>
+                </div>
+
+                <!-- Left Logo: شعار القيادة العامة وإدارة نظم المعلومات أو الشعار المخصص -->
+                <div class="logo-left-box">
+                    {% if cert_settings.left_logo_url %}
+                        <img src="{{ cert_settings.left_logo_url }}" alt="شعار الشهادة الأيسر">
+                    {% else %}
+                        <img src="{% static 'img/military_info_logo.png' %}" alt="شعار نظم المعلومات">
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Word "شهــــــادة" with customizable color -->
+            <div class="cert-word-wrapper">
+                <div class="cert-word">{{ cert_settings.cert_title|default:"شهــــــادة" }}</div>
+            </div>
+
+            <!-- Statement Line 1 -->
+            <div class="cert-p1">
+                يَــــــــشْـــــهَــــــدُ مَعْـهَــــــــــــــــــــــــــــــــــــــدُ نُــــــــظُـــــــــــــــــــــــــــــــــــــمِ المَعْـــلُــومَـــــــــــــــــــــــــــــاتِ وَالإِحْصَــــــــــــــــــــــــــــاءِ بَــــــــــــــــــأَنَّ &nbsp;&nbsp;&nbsp;
+                {% if enrollment.trainee.category == 'civilian' %}
+                {{ enrollment.trainee.name }}
+                {% elif enrollment.trainee.category == 'officer' %}
+                رقم البطاقة &nbsp;&nbsp; {{ enrollment.trainee.military_number }} &nbsp;&nbsp;&nbsp;
+                الرُّتْبَة &nbsp;&nbsp; {{ enrollment.full_rank|default:enrollment.current_rank }} / {{ enrollment.trainee.name }}
                 {% else %}
-                    <img src="{% static 'img/sudan_crest.png' %}" alt="شعار جمهورية السودان">
+                نَـــــــــــــــــــــمْرَة &nbsp;&nbsp; {{ enrollment.trainee.military_number }} &nbsp;&nbsp;&nbsp;
+                الرُّتْبَة &nbsp;&nbsp; {{ enrollment.full_rank|default:enrollment.current_rank }} / {{ enrollment.trainee.name }}
                 {% endif %}
             </div>
 
-            <!-- Center Headings -->
-            <div class="title-center-box">
-                <div class="bismillah">{{ cert_settings.bismillah_text|default:"بسم الله الرحمن الرحيم" }}</div>
-                <div class="main-heading-1">{{ cert_settings.header_line_1|default:"إدارة نظم المعلومات والإحصاء" }}</div>
-                <div class="main-heading-2">{{ cert_settings.header_line_2|default:"معهد نظم المعلومات والإحصاء" }}</div>
+            <!-- Statement Line 2 -->
+            <div class="cert-p2">
+                قَـــــــــــــــــــدْ أَكْـمَــــــــــــــــــــــــــــــلَ دَوْرَةَ <span class="red-highlight">{{ session.course.name }}</span>
+                &nbsp;&nbsp;
+                خاصَّة رَقَم ( <span class="red-highlight">{{ session.session_code }}</span> )
+                &nbsp;
+                فِي الفَتْــــــــــــــــــــــرَةِ مِــــــــــــــــــــــــــــــنْ {{ session.start_date|date:"Y/m/d" }}م
+                وحَــــــــــــــــــــــــــــــــــــــــــــــــــــتَّى {{ session.end_date|date:"Y/m/d" }}م
+                &nbsp;
+                <span class="red-highlight">بِنَجَــــــــــــــــــــــــــــاحٍ</span>
             </div>
 
-            <!-- Left Logo: شعار القيادة العامة وإدارة نظم المعلومات أو الشعار المخصص -->
-            <div class="logo-left-box">
-                {% if cert_settings.left_logo_url %}
-                    <img src="{{ cert_settings.left_logo_url }}" alt="شعار الشهادة الأيسر">
-                {% else %}
-                    <img src="{% static 'img/military_info_logo.png' %}" alt="شعار نظم المعلومات">
-                {% endif %}
+            <!-- Signatures Section (Identical Right-Aligned Formatting Across All 3 Blocks) -->
+            <div class="sig-grid">
+                <!-- Right Signer (قائد جناح التعليم) -->
+                <div class="sig-col sig-right">
+                    <div class="sig-inner">
+                        <div class="sig-rank">{{ cert_settings.right_signer_rank|default:"مقدم مهندس ركن" }}</div>
+                        <div class="sig-name">{{ cert_settings.right_signer_name|default:"وليد عادل جاه الله حسب الرسول" }}</div>
+                        <div class="sig-title">{{ cert_settings.right_signer_title|default:"قــــــائد جنـــــــــاح التعليــــــــــم" }}</div>
+                    </div>
+                </div>
+
+                <!-- Center Signer (يعتمد: مدير إدارة نظم المعلومات والإحصاء) -->
+                <div class="sig-col sig-center">
+                    <div class="sig-inner sig-inner-center">
+                        <div class="sig-approval-prefix">{{ cert_settings.center_approval_prefix|default:"يعتمد" }}</div>
+                        <div class="sig-rank">{{ cert_settings.center_signer_rank|default:"لواء دكتور ركن" }}</div>
+                        <div class="sig-name">{{ cert_settings.center_signer_name|default:"إبــــراهيم محمــــد علـــــــي أحمــــد" }}</div>
+                        <div class="sig-title">{{ cert_settings.center_signer_title|default:"مدير إدارة نظم المعلومات والإحصاء" }}</div>
+                    </div>
+                </div>
+
+                <!-- Left Signer (قائد معهد نظم المعلومات والإحصاء) -->
+                <div class="sig-col sig-left">
+                    <div class="sig-inner">
+                        <div class="sig-rank">{{ cert_settings.left_signer_rank|default:"عقيد مهندس" }}</div>
+                        <div class="sig-name">{{ cert_settings.left_signer_name|default:"المعــز علـــــي محمــــــد خيـــــــــر" }}</div>
+                        <div class="sig-title">{{ cert_settings.left_signer_title|default:"قائد معهد نظم المعلومات والإحصاء" }}</div>
+                    </div>
+                </div>
             </div>
-        </div>
 
-        <!-- Word "شهــــــادة" with customizable color -->
-        <div class="cert-word-wrapper">
-            <div class="cert-word" style="color: {{ cert_settings.cert_title_color|default:'#FF0000' }}; text-decoration-color: {{ cert_settings.cert_title_color|default:'#FF0000' }};">{{ cert_settings.cert_title|default:"شهــــــادة" }}</div>
-        </div>
-
-        <!-- Statement Line 1 -->
-        <div class="cert-p1">
-            يَــــــــشْـــــهَــــــدُ مَعْـهَــــــــــــــــــــــــــــــــــــــدُ نُــــــــظُـــــــــــــــــــــــــــــــــــــمِ المَعْـــلُــومَـــــــــــــــــــــــــــــاتِ وَالإِحْصَــــــــــــــــــــــــــــاءِ بَــــــــــــــــــأَنَّ &nbsp;&nbsp;&nbsp;
-            نَـــــــــــــــــــــمْرَة &nbsp;&nbsp; {{ enrollment.trainee.military_number }} &nbsp;&nbsp;&nbsp;
-            {% if enrollment.trainee.category == 'civilian' and not enrollment.current_rank %}
-            الاسم &nbsp;&nbsp; {{ enrollment.trainee.name }}
-            {% else %}
-            الرُّتْبَة &nbsp;&nbsp; {{ enrollment.full_rank|default:enrollment.current_rank|default:"مدني" }} / {{ enrollment.trainee.name }}
-            {% endif %}
-        </div>
-
-        <!-- Statement Line 2 -->
-        <div class="cert-p2">
-            قَـــــــــــــــــــدْ أَكْـمَــــــــــــــــــــــــــــــلَ دَوْرَةَ <span class="red-highlight">{{ session.course.name }}</span>
-            &nbsp;&nbsp;
-            خاصَّة رَقَم ( <span class="red-highlight">{{ session.session_code }}</span> )
-            &nbsp;
-            فِي الفَتْــــــــــــــــــــــرَةِ مِــــــــــــــــــــــــــــــنْ {{ session.start_date|date:"Y/m/d" }}م
-            وحَــــــــــــــــــــــــــــــــــــــــــــــــــــتَّى {{ session.end_date|date:"Y/m/d" }}م
-            &nbsp;
-            <span class="red-highlight">بِنَجَــــــــــــــــــــــــــــاحٍ</span>
-        </div>
-
-        <!-- Signatures Table -->
-        <table class="sig-table">
-            <!-- Row 1: Right & Left Signatures -->
-            <tr>
-                <td style="width: 45%;" class="sig-right">
-                    <div>{{ cert_settings.right_signer_rank|default:"مقدم مهندس ركن" }}</div>
-                    <div>{{ cert_settings.right_signer_name|default:"وليد عادل جاه الله حسب الرسول" }}</div>
-                    <div>{{ cert_settings.right_signer_title|default:"قــــــائد جنـــــــــاح التعليــــــــــم" }}</div>
-                </td>
-                <td style="width: 10%;"></td>
-                <td style="width: 45%;" class="sig-left">
-                    <div>{{ cert_settings.left_signer_rank|default:"عقيد مهندس" }}</div>
-                    <div>{{ cert_settings.left_signer_name|default:"المعــز علـــــي محمــــــد خيـــــــــر" }}</div>
-                    <div>{{ cert_settings.left_signer_title|default:"قائد معهد نظم المعلومات والإحصاء" }}</div>
-                </td>
-            </tr>
-
-            <!-- Row 2: Center Approval (يعتمد) -->
-            <tr>
-                <td></td>
-                <td class="sig-center">
-                    <div>{{ cert_settings.center_approval_prefix|default:"يعتمد" }}</div>
-                    <div>{{ cert_settings.center_signer_rank|default:"لواء دكتور ركن" }}</div>
-                    <div>{{ cert_settings.center_signer_name|default:"إبــــراهيم محمــــد علـــــــي أحمــــد" }}</div>
-                    <div>{{ cert_settings.center_signer_title|default:"مدير إدارة نظم المعلومات والإحصاء" }}</div>
-                </td>
-                <td></td>
-            </tr>
-        </table>
-
-        <!-- Station & Date -->
-        <div class="cert-footer-row">
-            <div class="station-date-box">
-                <div>المحطة : {{ cert_settings.station_text|default:"الخرطــــــــــــوم" }}</div>
-                <div>التاريخ : &nbsp;&nbsp;&nbsp; / &nbsp;&nbsp; / {{ session.end_date|date:"Y" }}م</div>
+            <!-- Station & Date -->
+            <div class="cert-footer-row">
+                <div class="station-date-box">
+                    <div>المحطة : {{ cert_settings.station_text|default:"الخرطــــــــــــوم" }}</div>
+                    <div>التاريخ : &nbsp;&nbsp;&nbsp; / &nbsp;&nbsp; / {{ session.end_date|date:"Y" }}م</div>
+                </div>
+                <div></div>
             </div>
-            <div></div>
-        </div>
 
-        <!-- Seal Warning in Green -->
-        <div class="green-seal-warning">
-            {{ cert_settings.seal_notice|default:"(أي شهادة غير مختومة بالختم البارز لا تعتمد)" }}
-        </div>
+            <!-- Seal Warning in Green -->
+            <div class="green-seal-warning">
+                {{ cert_settings.seal_notice|default:"(أي شهادة غير مختومة بالختم البارز لا تعتمد)" }}
+            </div>
 
+        </div>
     </div>
 
+    <script>
+        function toggleFitScreen() {
+            const page = document.getElementById('certPage');
+            const fitText = document.getElementById('fitText');
+            if (!page) return;
+
+            if (page.dataset.isFit === 'true') {
+                page.style.transform = '';
+                page.style.marginBottom = '';
+                page.dataset.isFit = 'false';
+                fitText.textContent = 'ملاءمة حجم الشاشة';
+            } else {
+                const availWidth = window.innerWidth - 40;
+                const availHeight = window.innerHeight - 100;
+                const pageW = page.offsetWidth;
+                const pageH = page.offsetHeight;
+                const scale = Math.min(availWidth / pageW, availHeight / pageH, 1);
+                page.style.transform = 'scale(' + scale + ')';
+                page.style.transformOrigin = 'top center';
+                page.style.marginBottom = '-' + (pageH * (1 - scale)) + 'px';
+                page.dataset.isFit = 'true';
+                fitText.textContent = 'الحجم الطبيعي 100%';
+            }
+        }
+    </script>
 </body>
 </html>
 {% endwith %}

@@ -1,4 +1,6 @@
 from .models import SystemSettings, UserRole, Institute
+from apps.core.models import get_active_institutes_cached
+from apps.core.lookups import get_active_lookups_dict
 from apps.core.permissions import (
     get_user_permissions_matrix,
     is_admin_user,
@@ -86,18 +88,27 @@ def system_settings_processor(request):
 
         if hasattr(user, 'profile'):
             user_role = user.profile.role
-            current_instructor = user.profile.get_instructor()
+            if is_instructor or user.profile.instructor_id:
+                current_instructor = user.profile.get_instructor()
 
     all_institutes = None
     if is_super_admin:
         try:
-            all_institutes = Institute.objects.filter(is_active=True).order_by('name')
+            all_institutes = get_active_institutes_cached()
         except Exception:
             all_institutes = None
+
+    active_lookups = {}
+    if hasattr(request, 'user') and request.user.is_authenticated:
+        try:
+            active_lookups = get_active_lookups_dict(institute=active_inst)
+        except Exception:
+            active_lookups = {}
 
     return {
         'system_settings': settings,
         'active_institute': active_inst,
+        'active_lookups': active_lookups,
         'is_super_admin': is_super_admin,
         'super_admin_switched': super_admin_switched,
         'all_institutes': all_institutes,

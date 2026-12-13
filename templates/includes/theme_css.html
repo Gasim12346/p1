@@ -1,0 +1,463 @@
+<style>
+/* ==========================================================================
+   System Light / Dark Theme Support (Bootstrap 5.3 data-bs-theme)
+   ========================================================================== */
+
+body,
+.app-inner-topbar,
+.app-main-wrapper,
+.module-card,
+.card,
+.modal-content,
+.dropdown-menu,
+.form-control,
+.form-select,
+.table,
+footer {
+    transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease;
+}
+
+.btn-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 50rem;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(255, 255, 255, 0.1);
+    color: #f8fafc;
+    white-space: nowrap;
+}
+
+.btn-theme-toggle:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: translateY(-1px);
+}
+
+.btn-theme-toggle-surface {
+    background: #f8fafc;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.btn-theme-toggle-surface:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.btn-theme-toggle .theme-icon-sun {
+    color: #fbbf24;
+}
+
+.btn-theme-toggle .theme-icon-moon {
+    color: #3b82f6;
+}
+
+/* ==========================================================================
+   DARK MODE OVERRIDES ([data-bs-theme="dark"])
+   ========================================================================== */
+[data-bs-theme="dark"] {
+    --bg-light: #0b1120;
+    --super-bg: #0b1120;
+    --card-border: #1e293b;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --bs-body-bg: #0b1120;
+    --bs-body-color: #e2e8f0;
+    --bs-border-color: #1e293b;
+    --bs-tertiary-bg: #111827;
+    --bs-secondary-bg: #1e293b;
+}
+
+[data-bs-theme="dark"] body {
+    background-color: #0b1120 !important;
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .app-main-wrapper {
+    background-color: #0b1120 !important;
+}
+
+[data-bs-theme="dark"] .app-inner-topbar {
+    background: #111827 !important;
+    border-bottom-color: #1e293b !important;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-bs-theme="dark"] .topbar-page-title {
+    color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .topbar-live-clock-badge {
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    color: #cbd5e1 !important;
+}
+
+[data-bs-theme="dark"] .btn-theme-toggle-surface {
+    background: #1e293b !important;
+    color: #f8fafc !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .btn-theme-toggle-surface:hover {
+    background: #334155 !important;
+}
+
+[data-bs-theme="dark"] .bg-white {
+    background-color: #111827 !important;
+}
+
+[data-bs-theme="dark"] .bg-light {
+    background-color: #1e293b !important;
+}
+
+[data-bs-theme="dark"] .text-dark:not(.bg-warning):not(.bg-info):not(.btn-warning):not(.btn-info):not(.badge-status-in-progress):not(.badge-status-confirmed):not(.badge-status-approved) {
+    color: #f1f5f9 !important;
+}
+
+/* Preserve black/dark text on bright/warning/white surfaces */
+[data-bs-theme="dark"] .bg-warning .text-dark,
+[data-bs-theme="dark"] .bg-warning.text-dark,
+[data-bs-theme="dark"] .btn-warning.text-dark,
+[data-bs-theme="dark"] .bg-info.text-dark,
+[data-bs-theme="dark"] .dark-mode-light-surface,
+[data-bs-theme="dark"] .dark-mode-light-surface .text-dark,
+[data-bs-theme="dark"] .dark-mode-light-surface h1,
+[data-bs-theme="dark"] .dark-mode-light-surface h2,
+[data-bs-theme="dark"] .dark-mode-light-surface h3,
+[data-bs-theme="dark"] .dark-mode-light-surface h4,
+[data-bs-theme="dark"] .dark-mode-light-surface h5,
+[data-bs-theme="dark"] .dark-mode-light-surface h6,
+[data-bs-theme="dark"] .dark-mode-light-surface p,
+[data-bs-theme="dark"] .dark-mode-light-surface td,
+[data-bs-theme="dark"] .dark-mode-light-surface th,
+[data-bs-theme="dark"] .dark-mode-light-surface label,
+[data-bs-theme="dark"] .dark-mode-light-surface strong,
+[data-bs-theme="dark"] [style*="background:#fff"],
+[data-bs-theme="dark"] [style*="background: #fff"],
+[data-bs-theme="dark"] [style*="background-color:#fff"],
+[data-bs-theme="dark"] [style*="background-color: #fff"],
+[data-bs-theme="dark"] [style*="background: white"],
+[data-bs-theme="dark"] [style*="background-color: white"] {
+    color: #0f172a !important;
+}
+
+[data-bs-theme="dark"] .dark-mode-light-surface .text-muted,
+[data-bs-theme="dark"] .dark-mode-light-surface .text-secondary,
+[data-bs-theme="dark"] [style*="background:#fff"] .text-muted,
+[data-bs-theme="dark"] [style*="background: #fff"] .text-muted,
+[data-bs-theme="dark"] [style*="background-color: #fff"] .text-muted {
+    color: #475569 !important;
+}
+
+[data-bs-theme="dark"] .text-secondary {
+    color: #cbd5e1 !important;
+}
+
+[data-bs-theme="dark"] .text-muted {
+    color: #94a3b8 !important;
+}
+
+[data-bs-theme="dark"] .border,
+[data-bs-theme="dark"] .border-top,
+[data-bs-theme="dark"] .border-bottom,
+[data-bs-theme="dark"] .border-start,
+[data-bs-theme="dark"] .border-end,
+[data-bs-theme="dark"] .border-slate-200 {
+    border-color: #1e293b !important;
+}
+
+[data-bs-theme="dark"] .card {
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .card-header:not([class*="bg-primary"]):not([class*="bg-success"]):not([class*="bg-danger"]):not([class*="bg-warning"]):not([class*="bg-info"]):not([class*="bg-dark"]),
+[data-bs-theme="dark"] .card-footer {
+    background-color: #161f33 !important;
+    border-color: #1e293b !important;
+}
+
+[data-bs-theme="dark"] .module-card {
+    background: #111827 !important;
+    border-color: #1e293b !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-bs-theme="dark"] .module-card:hover {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5) !important;
+}
+
+[data-bs-theme="dark"] .module-card .badge-step {
+    background: #1e293b !important;
+    color: #cbd5e1 !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .btn-light {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .btn-light:hover {
+    background-color: #334155 !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-dark {
+    color: #e2e8f0 !important;
+    border-color: #475569 !important;
+}
+
+[data-bs-theme="dark"] .btn-outline-dark:hover {
+    background-color: #334155 !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .btn-modern-outline {
+    color: #93c5fd !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .btn-modern-outline:hover {
+    background: #1e293b !important;
+    border-color: #475569 !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .table {
+    --bs-table-bg: #111827;
+    --bs-table-color: #e2e8f0;
+    --bs-table-border-color: #1e293b;
+    --bs-table-striped-bg: #161f33;
+    --bs-table-hover-bg: #1e293b;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .table-light,
+[data-bs-theme="dark"] .table-light > th,
+[data-bs-theme="dark"] .table-light > td,
+[data-bs-theme="dark"] .table-custom thead th {
+    background-color: #1e293b !important;
+    color: #e2e8f0 !important;
+    border-bottom-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .table-custom tbody td {
+    border-bottom-color: #1e293b !important;
+    color: #e2e8f0;
+}
+
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+    background-color: #0f172a !important;
+    border-color: #334155 !important;
+    color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .form-control:focus,
+[data-bs-theme="dark"] .form-select:focus {
+    background-color: #0f172a !important;
+    border-color: #3b82f6 !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 0 0.25rem rgba(59, 130, 246, 0.25) !important;
+}
+
+[data-bs-theme="dark"] .form-control::placeholder {
+    color: #64748b !important;
+}
+
+[data-bs-theme="dark"] .input-group-text {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #cbd5e1 !important;
+}
+
+[data-bs-theme="dark"] .dropdown-menu {
+    background-color: #111827 !important;
+    border: 1px solid #334155 !important;
+}
+
+[data-bs-theme="dark"] .dropdown-item {
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .dropdown-item:hover,
+[data-bs-theme="dark"] .dropdown-item:focus {
+    background-color: #1e293b !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .dropdown-divider {
+    border-top-color: #1e293b !important;
+}
+
+[data-bs-theme="dark"] .modal-content {
+    background-color: #111827 !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .modal-header,
+[data-bs-theme="dark"] .modal-footer {
+    border-color: #1e293b !important;
+}
+
+[data-bs-theme="dark"] .list-group-item {
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .nav-tabs {
+    border-bottom-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .nav-tabs .nav-link.active {
+    background-color: #1e293b !important;
+    border-color: #334155 #334155 #1e293b !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .page-link {
+    background-color: #111827 !important;
+    border-color: #334155 !important;
+    color: #cbd5e1 !important;
+}
+
+[data-bs-theme="dark"] .page-item.active .page-link {
+    background-color: #2563eb !important;
+    border-color: #2563eb !important;
+    color: #ffffff !important;
+}
+
+[data-bs-theme="dark"] .breadcrumb-item + .breadcrumb-item::before {
+    color: #64748b !important;
+}
+
+[data-bs-theme="dark"] .breadcrumb-item.active {
+    color: #94a3b8 !important;
+}
+
+[data-bs-theme="dark"] .badge.bg-light {
+    background-color: #1e293b !important;
+    color: #e2e8f0 !important;
+    border-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .badge.bg-white {
+    background-color: #1e293b !important;
+    color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .alert-success {
+    background: linear-gradient(135deg, rgba(6, 78, 59, 0.85), rgba(6, 95, 70, 0.75)) !important;
+    border-color: rgba(16, 185, 129, 0.4) !important;
+    color: #a7f3d0 !important;
+}
+
+[data-bs-theme="dark"] .alert-danger {
+    background: linear-gradient(135deg, rgba(127, 29, 29, 0.85), rgba(153, 27, 27, 0.75)) !important;
+    border-color: rgba(239, 68, 68, 0.4) !important;
+    color: #fecaca !important;
+}
+
+[data-bs-theme="dark"] .alert-warning {
+    background: linear-gradient(135deg, rgba(120, 53, 15, 0.85), rgba(146, 64, 14, 0.75)) !important;
+    border-color: rgba(245, 158, 11, 0.4) !important;
+    color: #fde68a !important;
+}
+
+[data-bs-theme="dark"] .alert-info {
+    background: linear-gradient(135deg, rgba(12, 74, 110, 0.85), rgba(7, 89, 133, 0.75)) !important;
+    border-color: rgba(56, 189, 248, 0.4) !important;
+    color: #bae6fd !important;
+}
+
+[data-bs-theme="dark"] footer,
+[data-bs-theme="dark"] .admin-footer,
+[data-bs-theme="dark"] .super-footer {
+    background-color: #111827 !important;
+    border-top-color: #1e293b !important;
+    color: #94a3b8 !important;
+}
+
+[data-bs-theme="dark"] .table-responsive::-webkit-scrollbar-track {
+    background: #0f172a;
+}
+
+[data-bs-theme="dark"] .table-responsive::-webkit-scrollbar-thumb {
+    background: #334155;
+}
+
+/* Placement Exams & Custom Portal Cards in Dark Mode */
+[data-bs-theme="dark"] .placement-exam-card,
+[data-bs-theme="dark"] .detail-card,
+[data-bs-theme="dark"] .exam-modal-section {
+    background-color: #111827 !important;
+    border-color: #1e293b !important;
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .placement-exam-card:hover {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45) !important;
+}
+
+[data-bs-theme="dark"] .detail-card-header,
+[data-bs-theme="dark"] .info-stat-box,
+[data-bs-theme="dark"] .exam-code-pill {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .info-stat-box .stat-label {
+    color: #94a3b8 !important;
+}
+
+[data-bs-theme="dark"] .info-stat-box .stat-value,
+[data-bs-theme="dark"] .exam-modal-section-title {
+    color: #f1f5f9 !important;
+}
+
+[data-bs-theme="dark"] .btn-action-icon {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #cbd5e1 !important;
+}
+
+[data-bs-theme="dark"] .table-exams thead th {
+    background-color: #1e293b !important;
+    color: #e2e8f0 !important;
+    border-bottom-color: #334155 !important;
+}
+
+[data-bs-theme="dark"] .table-exams tbody td {
+    border-bottom-color: #1e293b !important;
+    color: #e2e8f0 !important;
+}
+
+[data-bs-theme="dark"] .table-exams tbody tr:hover {
+    background-color: #1e293b !important;
+}
+
+@media print {
+    [data-bs-theme="dark"] body,
+    [data-bs-theme="dark"] .card,
+    [data-bs-theme="dark"] .bg-white {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+    }
+}
+</style>

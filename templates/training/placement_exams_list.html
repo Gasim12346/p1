@@ -581,9 +581,9 @@
                             <div class="p-3 bg-light rounded-3 h-100 border">
                                 <span class="small text-muted d-block mb-1">مادة الامتحان:</span>
                                 <strong class="text-dark fs-6 d-block">
-                                    <i class="bi bi-laptop text-primary me-1"></i>حاسوب
+                                    <i class="bi bi-laptop text-primary me-1" id="screenExamSubjectIcon"></i><span id="screenExamSubjectDisplay">حاسوب</span>
                                 </strong>
-                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 font-monospace small mt-1">نظري وعملي</span>
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 font-monospace small mt-1" id="screenExamAssessmentBadge">نظري وعملي</span>
                             </div>
                         </div>
 
@@ -1094,6 +1094,7 @@
                             <select class="form-select" id="requestClassificationSelect" onchange="handleClassificationSelectChange(this)" required>
                                 <option value="officers" selected>ضباط</option>
                                 <option value="ncos">ضباط صف</option>
+                                <option value="soldiers">جنود</option>
                                 <option value="civilians">مدنيين</option>
                             </select>
                         </div>
@@ -1191,7 +1192,7 @@
                             </div>
                             <div class="input-group">
                                 <input type="file" class="form-control" id="requestOfficialImageInput" accept="image/*" onchange="handleOfficialImageInputChange(this)">
-                                <button type="button" class="btn btn-outline-danger d-none" id="btnRemoveOfficialImage" onclick="removeOfficialImageAttachment()" title="إزالة الصورة المرفقة">
+                                <button type="button" class="btn btn-outline-danger d-none" id="btnRemoveOfficialImage" onclick="removeOfficialImageAttachment(true)" title="إزالة الصورة المرفقة">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </div>
@@ -1361,7 +1362,7 @@
             <div class="modal-header py-3 px-4 text-white" style="background: linear-gradient(135deg, #0e7490, #0284c7);">
                 <div class="d-flex align-items-center gap-3">
                     <div class="d-inline-flex align-items-center justify-content-center rounded-3 bg-white bg-opacity-20 text-white" style="width: 44px; height: 44px; font-size: 1.35rem;">
-                        <i class="bi bi-laptop"></i>
+                        <i class="bi bi-laptop" id="examSetupModalHeaderIcon"></i>
                     </div>
                     <div>
                         <h4 class="modal-title fw-bold mb-0 text-white" id="examSetupModalTitle">إعداد امتحان تحديد المستوى (حاسوب)</h4>
@@ -1385,21 +1386,54 @@
                     </ul>
                 </div>
 
-                <!-- 1. مادة الامتحان الثابتة (حاسوب - نظري وعملي) -->
-                <div class="p-3 bg-white rounded-3 border shadow-xs mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 text-primary" style="width: 44px; height: 44px;">
-                            <i class="bi bi-laptop fs-4"></i>
+                <!-- 1. اختيار مادة الامتحان من قائمة منسدلة مع إمكانية إضافة امتحان جديد -->
+                <div class="p-3 bg-white rounded-3 border shadow-xs mb-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 text-primary" style="width: 44px; height: 44px;">
+                                <i class="bi bi-laptop fs-4" id="setupSubjectCardIcon"></i>
+                            </div>
+                            <div>
+                                <div class="fw-bold text-dark fs-6">مادة الامتحان: <span class="text-primary" id="setupSubjectSelectedLabel">حاسوب</span></div>
+                                <small class="text-muted">اختر الامتحان من القائمة أو أضف امتحاناً جديداً</small>
+                            </div>
                         </div>
-                        <div>
-                            <div class="fw-bold text-dark fs-6">مادة الامتحان: <span class="text-primary">حاسوب</span></div>
-                            
+                        <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 justify-content-end" style="max-width: 520px;">
+                            <div class="input-group input-group-sm flex-grow-1" style="min-width: 240px;">
+                                <select class="form-select fw-bold text-dark" id="setupSubjectSelect" onchange="handleSetupSubjectSelectChange(this)">
+                                    <option value="حاسوب">حاسوب</option>
+                                    <option value="شبكات">شبكات</option>
+                                    <option value="أمن">أمن</option>
+                                    <option value="__ADD_NEW_SUBJECT__" class="fw-bold text-primary">+ إضافة امتحان جديد...</option>
+                                </select>
+                                <button type="button" class="btn btn-outline-primary fw-bold" onclick="openInlineNewSubjectInput()" title="إضافة امتحان جديد">
+                                    <i class="bi bi-plus-lg"></i> إضافة جديد
+                                </button>
+                            </div>
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-2 font-monospace">
+                                <i class="bi bi-check-circle-fill me-1"></i>نظري وعملي
+                            </span>
                         </div>
                     </div>
-                    <div>
-                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-3 py-2 font-monospace">
-                            <i class="bi bi-check-circle-fill me-1"></i>نظري وعملي
-                        </span>
+
+                    <!-- حقل إضافة امتحان جديد داخل القائمة -->
+                    <div id="setupNewSubjectInlineBox" class="mt-3 pt-2 border-top d-none">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-7">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-light text-primary fw-bold"><i class="bi bi-plus-circle"></i></span>
+                                    <input type="text" class="form-control" id="setupNewSubjectNameInput" maxlength="100" placeholder="اكتب اسم الامتحان الجديد (مثال: قواعد بيانات، برمجة)..." onkeydown="if(event.key==='Enter'){event.preventDefault();confirmAddNewSubject();}">
+                                </div>
+                            </div>
+                            <div class="col-md-5 d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-success fw-bold px-3 flex-grow-1" onclick="confirmAddNewSubject()">
+                                    <i class="bi bi-check-lg me-1"></i>حفظ وإضافة للقائمة
+                                </button>
+                                <button type="button" class="btn btn-sm btn-light border px-3" onclick="cancelAddNewSubject()">
+                                    إلغاء
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1510,6 +1544,7 @@
                                 <button type="button" class="btn btn-outline-primary active fw-bold" id="btnFilterTraineesAll" onclick="filterSetupTrainees('all')">الكل</button>
                                 <button type="button" class="btn btn-outline-primary fw-bold" id="btnFilterTraineesOfficers" onclick="filterSetupTrainees('officers')">ضباط</button>
                                 <button type="button" class="btn btn-outline-primary fw-bold" id="btnFilterTraineesNcos" onclick="filterSetupTrainees('ncos')">ضباط صف</button>
+                                <button type="button" class="btn btn-outline-primary fw-bold" id="btnFilterTraineesSoldiers" onclick="filterSetupTrainees('soldiers')">جنود</button>
                             </div>
                         </div>
 
@@ -1704,6 +1739,7 @@
                             <select id="mockTraineeCategory" class="form-select form-select-lg" onchange="handleMockTraineeCategoryChange()" required>
                                 <option value="officer" selected>ضباط</option>
                                 <option value="nco">ضباط صف</option>
+                                <option value="soldier">جنود</option>
                                 <option value="civilian">مدنيين</option>
                             </select>
                         </div>
@@ -2169,7 +2205,20 @@
                     </select>
                 </div>
 
-                <!-- فلتر 5: حالة الامتحان -->
+                <!-- فلتر 5: مادة الامتحان -->
+                <div class="mb-3">
+                    <label class="form-label fw-bold small text-dark" for="filterSelectSubject">
+                        <i class="bi bi-laptop text-primary me-1"></i>مادة الامتحان
+                    </label>
+                    <select class="form-select" id="filterSelectSubject" onchange="selectFilterValue('subject', this.value)">
+                        <option value="all">كافة المواد</option>
+                        <option value="حاسوب">حاسوب</option>
+                        <option value="شبكات">شبكات</option>
+                        <option value="أمن">أمن</option>
+                    </select>
+                </div>
+
+                <!-- فلتر 6: حالة الامتحان -->
                 <div class="mb-3">
                     <label class="form-label fw-bold small text-dark" for="filterSelectStatus">
                         <i class="bi bi-tag text-primary me-1"></i>حالة الامتحان
@@ -2311,6 +2360,7 @@
 
 <!-- تضمين بيانات الامتحانات الأولية وسجل الدارسين والمعلمين بأمان عبر json_script -->
 {{ exams|json_script:"initial-exams-data" }}
+{{ available_subjects|json_script:"initial-subjects-data" }}
 {{ registered_trainees|json_script:"system-registered-trainees-data" }}
 {{ registered_instructors|json_script:"system-registered-instructors-data" }}
 
@@ -2550,6 +2600,10 @@
     const CUSTOM_SOURCE_ENTITIES_KEY = 'gasim_custom_source_entities';
     const CUSTOM_SUBPURPOSES_KEY = 'gasim_custom_subpurposes';
     const CUSTOM_COUNTRIES_KEY = 'gasim_custom_countries';
+    const CUSTOM_PLACEMENT_SUBJECTS_KEY = 'gasim_custom_placement_subjects';
+    const DEFAULT_PLACEMENT_SUBJECTS = ['حاسوب', 'شبكات', 'أمن'];
+    let AVAILABLE_SUBJECTS = [...DEFAULT_PLACEMENT_SUBJECTS];
+    let PREVIOUS_SELECTED_SUBJECT = 'حاسوب';
     
     // خريطة الوحدات المرتبطة بالقوات العسكرية السودانية
     const FORCE_UNITS_MAP = {
@@ -2609,6 +2663,19 @@
             'دورة دفاع جوي تكتيكي متقدم'
         ]
     };
+
+    // مزامنة الخرائط المرجعية مع قاعدة البيانات (القوات/الوحدات، الأغراض/القوائم الفرعية)
+    if (window.getActiveLookups) {
+        const dbLookups = window.getActiveLookups();
+        if (dbLookups.force_unit && Object.keys(dbLookups.force_unit).length > 0) {
+            Object.keys(FORCE_UNITS_MAP).forEach(k => delete FORCE_UNITS_MAP[k]);
+            Object.assign(FORCE_UNITS_MAP, dbLookups.force_unit);
+        }
+        if (dbLookups.exam_purpose && Object.keys(dbLookups.exam_purpose).length > 0) {
+            Object.keys(PURPOSE_SUBPURPOSE_MAP).forEach(k => delete PURPOSE_SUBPURPOSE_MAP[k]);
+            Object.assign(PURPOSE_SUBPURPOSE_MAP, dbLookups.exam_purpose);
+        }
+    }
 
     // =========================================================================
     // دليل الوحدات والتشكيلات العسكرية السودانية القياسية (مفهرسة للقائمة الذكية)
@@ -3093,6 +3160,7 @@
     let SEARCH_QUERY = '';
     let ACTIVE_FILTERS = {
         status: 'all',
+        subject: 'all',
         year: 'all',
         host: 'all',
         source_entity: 'all',
@@ -3154,7 +3222,12 @@
         const sigInput = document.getElementById('filterSignalNumberInput');
         if (sigInput) sigInput.value = ACTIVE_FILTERS.signal_number || '';
 
-        // 5. الحالة
+        // 5. المادة
+        populateFilterSubjectOptions();
+        const subjectSelect = document.getElementById('filterSelectSubject');
+        if (subjectSelect) subjectSelect.value = ACTIVE_FILTERS.subject || 'all';
+
+        // 6. الحالة
         const statusSelect = document.getElementById('filterSelectStatus');
         if (statusSelect) statusSelect.value = ACTIVE_FILTERS.status || 'all';
     }
@@ -3179,6 +3252,8 @@
     let TEMP_TRAINEE_CUSTOM_RANKS = new Map(); // military_number -> custom rank in this exam
     let TEMP_OFFICIAL_IMAGE_DATA = null;
     let ORIGINAL_OFFICIAL_IMAGE_DATA = null;
+    let TEMP_OFFICIAL_IMAGE_FILE = null;
+    let TEMP_OFFICIAL_IMAGE_REMOVED = false;
     let DETAILS_SELECTED_CANDIDATE = null;
     let PENDING_DELETE_TRAINEE_MIL = null;
 
@@ -3208,6 +3283,7 @@
 
     function getClassificationLabel(val) {
         if (val === 'ncos') return 'ضباط صف';
+        if (val === 'soldiers') return 'جنود';
         if (val === 'civilians') return 'مدنيين';
         return 'ضباط';
     }
@@ -3226,6 +3302,254 @@
     }
 
     // --------------------------------------------------------------------------
+    // دوال مساعدة لمادة الامتحان (لستة + إضافة امتحان جديد) وحفظ البيانات للخادم
+    // --------------------------------------------------------------------------
+    function getSubjectIconClass(subjectName) {
+        if (subjectName === 'شبكات') return 'bi-diagram-3';
+        if (subjectName === 'أمن') return 'bi-shield-lock';
+        if (subjectName === 'حاسوب') return 'bi-laptop';
+        return 'bi-journal-bookmark';
+    }
+
+    function escapeHtmlAttr(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function loadAvailableSubjects() {
+        const merged = [];
+        const addUnique = (name) => {
+            const clean = String(name || '').trim();
+            if (clean && !merged.includes(clean)) {
+                merged.push(clean);
+            }
+        };
+
+        DEFAULT_PLACEMENT_SUBJECTS.forEach(addUnique);
+
+        try {
+            const el = document.getElementById('initial-subjects-data');
+            if (el && el.textContent) {
+                const parsed = JSON.parse(el.textContent);
+                if (Array.isArray(parsed)) parsed.forEach(addUnique);
+            }
+        } catch (e) {}
+
+        try {
+            const stored = JSON.parse(localStorage.getItem(CUSTOM_PLACEMENT_SUBJECTS_KEY) || '[]');
+            if (Array.isArray(stored)) stored.forEach(addUnique);
+        } catch (e) {}
+
+        (ALL_EXAMS || []).forEach(ex => {
+            if (ex && ex.subject) addUnique(ex.subject);
+        });
+
+        AVAILABLE_SUBJECTS = merged;
+        populateSubjectSelectOptions();
+        populateFilterSubjectOptions();
+    }
+
+    function saveCustomSubjectToStorage(subjectName) {
+        try {
+            const clean = String(subjectName || '').trim();
+            if (!clean) return;
+            const stored = JSON.parse(localStorage.getItem(CUSTOM_PLACEMENT_SUBJECTS_KEY) || '[]');
+            if (!stored.includes(clean)) {
+                stored.push(clean);
+                localStorage.setItem(CUSTOM_PLACEMENT_SUBJECTS_KEY, JSON.stringify(stored));
+            }
+        } catch (e) {}
+    }
+
+    function populateSubjectSelectOptions(selectedVal) {
+        const select = document.getElementById('setupSubjectSelect');
+        if (!select) return;
+        const currentVal = selectedVal || (select.value !== '__ADD_NEW_SUBJECT__' ? select.value : '') || PREVIOUS_SELECTED_SUBJECT || 'حاسوب';
+
+        let html = '';
+        AVAILABLE_SUBJECTS.forEach(subj => {
+            const safe = escapeHtmlAttr(subj);
+            html += `<option value="${safe}">${safe}</option>`;
+        });
+        html += `<option value="__ADD_NEW_SUBJECT__" class="fw-bold text-primary">+ إضافة امتحان جديد...</option>`;
+        select.innerHTML = html;
+
+        if (AVAILABLE_SUBJECTS.includes(currentVal)) {
+            select.value = currentVal;
+        } else if (AVAILABLE_SUBJECTS.length > 0) {
+            select.value = AVAILABLE_SUBJECTS[0];
+        }
+    }
+
+    function populateFilterSubjectOptions() {
+        const select = document.getElementById('filterSelectSubject');
+        if (!select) return;
+        const currentVal = ACTIVE_FILTERS.subject || 'all';
+        let html = '<option value="all">كافة المواد</option>';
+        AVAILABLE_SUBJECTS.forEach(subj => {
+            const safe = escapeHtmlAttr(subj);
+            html += `<option value="${safe}">${safe}</option>`;
+        });
+        select.innerHTML = html;
+        select.value = currentVal;
+    }
+
+    function getSelectedSetupSubject() {
+        const inlineBox = document.getElementById('setupNewSubjectInlineBox');
+        const inlineInput = document.getElementById('setupNewSubjectNameInput');
+        if (inlineBox && !inlineBox.classList.contains('d-none') && inlineInput && inlineInput.value.trim()) {
+            confirmAddNewSubject();
+        }
+        const select = document.getElementById('setupSubjectSelect');
+        if (select && select.value && select.value !== '__ADD_NEW_SUBJECT__') {
+            return select.value.trim();
+        }
+        return PREVIOUS_SELECTED_SUBJECT || 'حاسوب';
+    }
+
+    function setSelectedSetupSubject(subjectName) {
+        const target = String(subjectName || 'حاسوب').trim() || 'حاسوب';
+        if (!AVAILABLE_SUBJECTS.includes(target)) {
+            AVAILABLE_SUBJECTS.push(target);
+        }
+        cancelAddNewSubject(false);
+        populateSubjectSelectOptions(target);
+        populateFilterSubjectOptions();
+        const select = document.getElementById('setupSubjectSelect');
+        if (select) select.value = target;
+        PREVIOUS_SELECTED_SUBJECT = target;
+        handleSetupSubjectChange();
+    }
+
+    function handleSetupSubjectSelectChange(selectEl) {
+        if (!selectEl) return;
+        if (selectEl.value === '__ADD_NEW_SUBJECT__') {
+            openInlineNewSubjectInput();
+            return;
+        }
+        PREVIOUS_SELECTED_SUBJECT = selectEl.value;
+        cancelAddNewSubject(false);
+        handleSetupSubjectChange();
+    }
+
+    function openInlineNewSubjectInput() {
+        const box = document.getElementById('setupNewSubjectInlineBox');
+        const input = document.getElementById('setupNewSubjectNameInput');
+        if (box) box.classList.remove('d-none');
+        if (input) {
+            input.value = '';
+            input.classList.remove('is-invalid');
+            setTimeout(() => input.focus(), 50);
+        }
+    }
+
+    function cancelAddNewSubject(restoreSelect = true) {
+        const box = document.getElementById('setupNewSubjectInlineBox');
+        const input = document.getElementById('setupNewSubjectNameInput');
+        if (box) box.classList.add('d-none');
+        if (input) {
+            input.value = '';
+            input.classList.remove('is-invalid');
+        }
+        if (restoreSelect) {
+            const select = document.getElementById('setupSubjectSelect');
+            if (select && select.value === '__ADD_NEW_SUBJECT__') {
+                select.value = PREVIOUS_SELECTED_SUBJECT || 'حاسوب';
+            }
+        }
+    }
+
+    function confirmAddNewSubject() {
+        const input = document.getElementById('setupNewSubjectNameInput');
+        if (!input) return;
+        const rawName = input.value.trim();
+        if (!rawName) {
+            input.classList.add('is-invalid');
+            input.focus();
+            return;
+        }
+        input.classList.remove('is-invalid');
+
+        const existingMatch = AVAILABLE_SUBJECTS.find(s => s.trim().toLowerCase() === rawName.toLowerCase());
+        const finalName = existingMatch || rawName;
+        if (!existingMatch) {
+            AVAILABLE_SUBJECTS.push(finalName);
+            saveCustomSubjectToStorage(finalName);
+        }
+
+        setSelectedSetupSubject(finalName);
+    }
+
+    function handleSetupSubjectChange() {
+        const selected = getSelectedSetupSubject();
+        const iconClass = getSubjectIconClass(selected);
+
+        const labelEl = document.getElementById('setupSubjectSelectedLabel');
+        if (labelEl) labelEl.textContent = selected;
+
+        const cardIconEl = document.getElementById('setupSubjectCardIcon');
+        if (cardIconEl) cardIconEl.className = `bi ${iconClass} fs-4`;
+
+        const headerIconEl = document.getElementById('examSetupModalHeaderIcon');
+        if (headerIconEl) headerIconEl.className = `bi ${iconClass}`;
+
+        const titleEl = document.getElementById('examSetupModalTitle');
+        if (titleEl) {
+            if (IS_EDITING_EXAM_FROM_DETAILS && CURRENT_EDIT_EXAM_ID) {
+                const exam = ALL_EXAMS.find(e => String(e.id) === String(CURRENT_EDIT_EXAM_ID));
+                const internalId = exam ? (exam.request_internal_id || formatRequestId(exam.exam_number || exam.id)) : '';
+                titleEl.textContent = `تعديل بيانات الامتحان (${selected})${internalId ? ' — ' + internalId : ''}`;
+            } else {
+                titleEl.textContent = `إعداد امتحان تحديد المستوى (${selected})`;
+            }
+        }
+    }
+
+    function buildPlacementSaveFormData(payloadObj, fileObj, removeExistingFile) {
+        const fd = new FormData();
+        Object.keys(payloadObj || {}).forEach(key => {
+            const val = payloadObj[key];
+            if (val === undefined || val === null) return;
+            if (key === 'trainees') {
+                fd.append('trainees', JSON.stringify(val));
+            } else {
+                fd.append(key, String(val));
+            }
+        });
+        if (fileObj) {
+            fd.append('official_signal_file', fileObj);
+        }
+        if (removeExistingFile) {
+            fd.append('remove_official_signal_file', 'true');
+        }
+        return fd;
+    }
+
+    async function persistPlacementOrderToBackend(payloadObj, fileObj = null, removeExistingFile = false) {
+        const formData = buildPlacementSaveFormData(payloadObj, fileObj, removeExistingFile);
+        const res = await fetch('/special-exams/placement/save/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': getCsrfToken()
+            },
+            body: formData
+        });
+        let resData = {};
+        try {
+            resData = await res.json();
+        } catch (e) {
+            resData = {};
+        }
+        if (!res.ok || !resData.success || !resData.order) {
+            throw new Error(resData.error || 'تعذر حفظ بيانات الامتحان في قاعدة البيانات.');
+        }
+        return resData.order;
+    }
+
+    // --------------------------------------------------------------------------
     // معالجة صورة الطلب الرسمي المرفقة محلياً
     // --------------------------------------------------------------------------
     function handleOfficialImageInputChange(inputEl) {
@@ -3236,6 +3560,9 @@
             inputEl.value = '';
             return;
         }
+
+        TEMP_OFFICIAL_IMAGE_FILE = file;
+        TEMP_OFFICIAL_IMAGE_REMOVED = false;
 
         const reader = new FileReader();
         reader.onload = function(e) {
@@ -3259,8 +3586,10 @@
         if (removeBtn) removeBtn.classList.remove('d-none');
     }
 
-    function removeOfficialImageAttachment() {
+    function removeOfficialImageAttachment(markRemoved = false) {
         TEMP_OFFICIAL_IMAGE_DATA = null;
+        TEMP_OFFICIAL_IMAGE_FILE = null;
+        TEMP_OFFICIAL_IMAGE_REMOVED = Boolean(markRemoved);
         const input = document.getElementById('requestOfficialImageInput');
         if (input) input.value = '';
         const area = document.getElementById('requestOfficialImagePreviewArea');
@@ -3580,11 +3909,12 @@
             exam.request_internal_id = cleanId;
             exam.exam_number = cleanId;
             exam.code = cleanId;
-            exam.title = exam.title || 'امتحان تحديد المستوى (حاسوب)';
+            exam.subject = exam.subject || 'حاسوب';
+            exam.title = exam.title || `امتحان تحديد المستوى (${exam.subject})`;
             exam.purpose = exam.purpose || 'دورة خارجية';
             exam.sub_purpose = exam.sub_purpose || '';
             exam.classification = exam.classification || 'officers';
-            exam.classification_label = (exam.classification === 'ncos' ? 'ضباط صف' : 'ضباط');
+            exam.classification_label = getClassificationLabel(exam.classification);
             if (!exam.signal_number) {
                 exam.signal_number = String(450 + idx).padStart(5, '0');
             }
@@ -3603,6 +3933,7 @@
         });
 
         saveCustomExamsToStorage();
+        loadAvailableSubjects();
         renderAllExamsViews();
     }
 
@@ -3618,7 +3949,15 @@
 
     function saveCustomExamsToStorage() {
         try {
-            const dataStr = JSON.stringify(ALL_EXAMS);
+            const sanitized = ALL_EXAMS.map(ex => {
+                if (ex && ex.official_request_image_url && ex.official_request_image_data) {
+                    const copy = Object.assign({}, ex);
+                    delete copy.official_request_image_data;
+                    return copy;
+                }
+                return ex;
+            });
+            const dataStr = JSON.stringify(sanitized);
             localStorage.setItem(LOCAL_STORAGE_KEY, dataStr);
             localStorage.setItem('gasim_placement_exams', dataStr);
         } catch(e) {
@@ -3686,6 +4025,7 @@
     function resetAllFilters() {
         ACTIVE_FILTERS = {
             status: 'all',
+            subject: 'all',
             year: 'all',
             host: 'all',
             source_entity: 'all',
@@ -3698,6 +4038,9 @@
 
         const sigInput = document.getElementById('filterSignalNumberInput');
         if (sigInput) sigInput.value = '';
+
+        const subjectSelect = document.getElementById('filterSelectSubject');
+        if (subjectSelect) subjectSelect.value = 'all';
 
         const statusSelect = document.getElementById('filterSelectStatus');
         if (statusSelect) statusSelect.value = 'all';
@@ -3730,6 +4073,7 @@
             ACTIVE_FILTERS[type] = 'all';
             const selectMap = {
                 status: 'filterSelectStatus',
+                subject: 'filterSelectSubject',
                 year: 'filterSelectYear',
                 purpose: 'filterSelectPurpose',
                 source_entity: 'filterSelectSource'
@@ -3798,6 +4142,16 @@
             `;
         }
 
+        if (ACTIVE_FILTERS.subject && ACTIVE_FILTERS.subject !== 'all') {
+            activeCount++;
+            chipsHTML += `
+                <span class="active-filter-chip">
+                    <span>المادة: ${ACTIVE_FILTERS.subject}</span>
+                    <button type="button" class="btn-chip-remove" onclick="removeFilterChip('subject')"><i class="bi bi-x"></i></button>
+                </span>
+            `;
+        }
+
         if (ACTIVE_FILTERS.status !== 'all') {
             activeCount++;
             const statusNames = { in_progress: 'قيد التنفيذ', confirmed: 'تم تأكيد الانعقاد', approved: 'تم اعتماد النتائج' };
@@ -3844,28 +4198,21 @@
             );
             if (isApproved) return false;
             if (SEARCH_QUERY) {
-                const internalId = String(exam.request_internal_id || exam.exam_number || exam.code || '').toLowerCase();
-                const signalNo = String(exam.signal_number || '').toLowerCase();
-                const purpose = String(exam.purpose || '').toLowerCase();
-                const subPurpose = String(exam.sub_purpose || exam.target_course || '').toLowerCase();
-                const sourceEntity = String(exam.source_entity || exam.host_entity || '').toLowerCase();
-                const destCountry = String(exam.destination_country || '').toLowerCase();
-                const supervisor = String(exam.supervising_teacher || exam.supervisor || '').toLowerCase();
-
-                const match = internalId.includes(SEARCH_QUERY) ||
-                              signalNo.includes(SEARCH_QUERY) ||
-                              purpose.includes(SEARCH_QUERY) ||
-                              subPurpose.includes(SEARCH_QUERY) ||
-                              sourceEntity.includes(SEARCH_QUERY) ||
-                              destCountry.includes(SEARCH_QUERY) ||
-                              supervisor.includes(SEARCH_QUERY);
+                const haystack = [
+                    exam.request_internal_id, exam.exam_number, exam.code,
+                    exam.signal_number, exam.purpose, exam.sub_purpose, exam.target_course,
+                    exam.source_entity, exam.host_entity, exam.destination_country,
+                    exam.supervising_teacher, exam.supervisor, exam.subject
+                ].filter(Boolean).join(' ');
+                const match = window.SmartSearch ? window.SmartSearch.matches(haystack, SEARCH_QUERY) : haystack.toLowerCase().includes(SEARCH_QUERY);
                 if (!match) return false;
             }
-            // 1. فلتر الرقم الإشاري (بحث جزئي مرن)
+            // 1. فلتر الرقم الإشاري (بحث جزئي ذكي)
             if (ACTIVE_FILTERS.signal_number && ACTIVE_FILTERS.signal_number.trim() !== '') {
-                const targetSig = ACTIVE_FILTERS.signal_number.trim().toLowerCase();
-                const examSig = String(exam.signal_number || exam.code || '').toLowerCase();
-                if (!examSig.includes(targetSig)) return false;
+                const targetSig = ACTIVE_FILTERS.signal_number.trim();
+                const examSig = String(exam.signal_number || exam.code || '');
+                const sigMatch = window.SmartSearch ? window.SmartSearch.matches(examSig, targetSig) : examSig.toLowerCase().includes(targetSig.toLowerCase());
+                if (!sigMatch) return false;
             }
 
             // 2. فلتر الغرض (الرئيسي أو الفرعي)
@@ -3893,7 +4240,12 @@
                 if (yr !== String(ACTIVE_FILTERS.year)) return false;
             }
 
-            // 5. فلتر الحالة
+            // 5. فلتر المادة
+            if (ACTIVE_FILTERS.subject && ACTIVE_FILTERS.subject !== 'all') {
+                if (String(exam.subject || 'حاسوب').trim() !== ACTIVE_FILTERS.subject) return false;
+            }
+
+            // 6. فلتر الحالة
             if (ACTIVE_FILTERS.status !== 'all') {
                 if (migrateExamStatus(exam.status, exam.is_confirmed) !== ACTIVE_FILTERS.status) return false;
             }
@@ -3995,11 +4347,12 @@
                 <div class="placement-exam-card" data-status="${cleanStatus}">
                     <div class="p-3 d-flex flex-column h-100">
                         
-                        <!-- رأس البطاقة: الرقم الداخلي للطلب والحالة الرسمية فقط -->
+                        <!-- رأس البطاقة: الرقم الداخلي للطلب، الفئة، المادة والحالة الرسمية -->
                         <div class="d-flex align-items-center justify-content-between mb-2">
-                            <div class="d-flex align-items-center gap-1">
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
                                 <span class="exam-code-pill font-monospace">${internalId}</span>
-                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 small" style="font-size: 0.72rem;">${exam.classification_label || (exam.classification === 'ncos' ? 'ضباط صف' : 'ضباط')}</span>
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 small" style="font-size: 0.72rem;">${exam.classification_label || getClassificationLabel(exam.classification)}</span>
+                                <span class="badge bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25 small" style="font-size: 0.72rem;"><i class="bi ${getSubjectIconClass(exam.subject)} me-1"></i>${exam.subject || 'حاسوب'}</span>
                             </div>
                             <span class="badge ${badge.cssClass} px-2 py-1 small rounded-pill d-inline-flex align-items-center gap-1">
                                 <i class="bi ${badge.icon}"></i>
@@ -4143,11 +4496,14 @@
                     </div>
                 </td>
                 <td>
-                    <!-- الغرض وبنده الفرعي (تم حذف تكرار مادة حاسوب نظري وعملي) -->
+                    <!-- الغرض وبنده الفرعي والمادة -->
                     <div class="fw-bold text-dark fs-6">
                         <i class="bi bi-bullseye text-primary me-1"></i>${purpose} &mdash; ${subPurpose}
                     </div>
-                    <small class="text-muted d-block mt-1"><i class="bi bi-person-badge text-secondary me-1"></i>المشرف: ${supervisor}</small>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <span class="badge bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25 small" style="font-size: 0.72rem;"><i class="bi ${getSubjectIconClass(exam.subject)} me-1"></i>${exam.subject || 'حاسوب'}</span>
+                        <small class="text-muted"><i class="bi bi-person-badge text-secondary me-1"></i>المشرف: ${supervisor}</small>
+                    </div>
                 </td>
                 <td>
                     <div class="small fw-semibold text-dark text-truncate" title="${sourceEntity}">${sourceEntity}</div>
@@ -4240,7 +4596,9 @@
 
         TEMP_OFFICIAL_IMAGE_DATA = null;
         ORIGINAL_OFFICIAL_IMAGE_DATA = null;
-        removeOfficialImageAttachment();
+        TEMP_OFFICIAL_IMAGE_FILE = null;
+        TEMP_OFFICIAL_IMAGE_REMOVED = false;
+        removeOfficialImageAttachment(false);
 
         const autoInternalId = generateAnnualInternalRequestId();
         const internalIdInput = document.getElementById('requestInternalIdInput');
@@ -4596,7 +4954,7 @@
             signal_number: signalInput.value.trim(),
             source_entity: sourceInput.value.trim(),
             classification: classificationVal,
-            classification_label: (classificationVal === 'ncos' ? 'ضباط صف' : 'ضباط'),
+            classification_label: getClassificationLabel(classificationVal),
             purpose: purposeSelect.value,
             sub_purpose: subPurposeVal,
             destination_country: destVal,
@@ -4775,7 +5133,7 @@
         const reqClass = TEMP_CURRENT_REQUEST.classification || 'officers';
         CURRENT_TRAINEE_FILTER_CATEGORY = reqClass;
 
-        ['all', 'officers', 'ncos'].forEach(c => {
+        ['all', 'officers', 'ncos', 'soldiers'].forEach(c => {
             const btn = document.getElementById(`btnFilterTrainees${c.charAt(0).toUpperCase() + c.slice(1)}`);
             if (btn) {
                 if (c === reqClass) {
@@ -4786,22 +5144,24 @@
             }
         });
 
-        document.getElementById('examSetupModalTitle').textContent = `إعداد امتحان تحديد المستوى (حاسوب)`;
-        const classLabel = (reqClass === 'ncos' ? 'ضباط صف' : 'ضباط');
-        const subDisplay = formatDisplayPurpose(TEMP_CURRENT_REQUEST.purpose, TEMP_CURRENT_REQUEST.sub_purpose);
-        document.getElementById('examSetupModalSubtitle').textContent = `${TEMP_CURRENT_REQUEST.internal_id} — إشارة: ${TEMP_CURRENT_REQUEST.signal_number} (${classLabel} — ${subDisplay})`;
-
-        hideSetupValidationAlert();
-
+        let initialSubject = 'حاسوب';
         let theory = 50;
         let practical = 50;
         if (CURRENT_EDIT_EXAM_ID) {
             const exam = ALL_EXAMS.find(e => String(e.id) === String(CURRENT_EDIT_EXAM_ID));
             if (exam) {
+                initialSubject = exam.subject || 'حاسوب';
                 theory = typeof exam.theory_max_grade !== 'undefined' ? exam.theory_max_grade : 50;
                 practical = typeof exam.practical_max_grade !== 'undefined' ? exam.practical_max_grade : 50;
             }
         }
+        setSelectedSetupSubject(initialSubject);
+
+        const classLabel = getClassificationLabel(reqClass);
+        const subDisplay = formatDisplayPurpose(TEMP_CURRENT_REQUEST.purpose, TEMP_CURRENT_REQUEST.sub_purpose);
+        document.getElementById('examSetupModalSubtitle').textContent = `${TEMP_CURRENT_REQUEST.internal_id} — إشارة: ${TEMP_CURRENT_REQUEST.signal_number} (${classLabel} — ${subDisplay})`;
+
+        hideSetupValidationAlert();
 
         document.getElementById('setupTheoryMaxGradeInput').value = theory;
         document.getElementById('setupPracticalMaxGradeInput').value = practical;
@@ -4821,13 +5181,13 @@
     }
 
     function hideSetupValidationAlert() {
-        const alertEl = document.getElementById('setupFormValidationAlert');
+        const alertEl = document.getElementById('examSetupValidationAlert') || document.getElementById('setupFormValidationAlert');
         if (alertEl) alertEl.classList.add('d-none');
     }
 
     function showSetupValidationAlert(errors) {
-        const alertEl = document.getElementById('setupFormValidationAlert');
-        const listEl = document.getElementById('setupFormValidationErrorsList');
+        const alertEl = document.getElementById('examSetupValidationAlert') || document.getElementById('setupFormValidationAlert');
+        const listEl = document.getElementById('examSetupValidationErrorsList') || document.getElementById('setupFormValidationErrorsList');
         if (!alertEl || !listEl) return;
 
         listEl.innerHTML = errors.map(err => `<li>${err}</li>`).join('');
@@ -4876,19 +5236,19 @@
     }
 
     function filterSupervisorOptions() {
-        const q = (document.getElementById('setupSupervisorSearchInput') ? document.getElementById('setupSupervisorSearchInput').value : '').trim().toLowerCase();
+        const q = (document.getElementById('setupSupervisorSearchInput') ? document.getElementById('setupSupervisorSearchInput').value : '').trim();
         const select = document.getElementById('setupSupervisorSelect');
         if (!select) return;
 
         Array.from(select.options).forEach(opt => {
             if (!opt.value) return;
-            const match = opt.textContent.toLowerCase().includes(q);
+            const match = window.SmartSearch ? window.SmartSearch.matches(opt.textContent, q) : opt.textContent.toLowerCase().includes(q.toLowerCase());
             opt.style.display = match ? '' : 'none';
         });
     }
 
     function getTraineeClassification(rank, category) {
-        if (category === 'officer' || category === 'nco' || category === 'civilian') {
+        if (category === 'officer' || category === 'nco' || category === 'soldier' || category === 'civilian') {
             return category;
         }
         const r = String(rank || '');
@@ -4912,14 +5272,11 @@
             const cat = getTraineeClassification(t.rank, t.category);
             if (CURRENT_TRAINEE_FILTER_CATEGORY === 'officers' && cat !== 'officer') return false;
             if (CURRENT_TRAINEE_FILTER_CATEGORY === 'ncos' && cat !== 'nco') return false;
+            if (CURRENT_TRAINEE_FILTER_CATEGORY === 'soldiers' && cat !== 'soldier') return false;
 
             if (q) {
-                const mil = String(t.military_number).toLowerCase();
-                const name = (t.name || '').toLowerCase();
-                const rank = (t.rank || '').toLowerCase();
-                const force = (t.force || '').toLowerCase();
-                const unit = (t.unit || '').toLowerCase();
-                return mil.includes(q) || name.includes(q) || rank.includes(q) || force.includes(q) || unit.includes(q);
+                const haystack = `${t.military_number || ''} ${t.name || ''} ${t.rank || ''} ${t.force || ''} ${t.unit || ''}`;
+                return window.SmartSearch ? window.SmartSearch.matches(haystack, q) : haystack.toLowerCase().includes(q);
             }
             return true;
         });
@@ -4956,10 +5313,14 @@
                 ? participantInSetup.rank
                 : (TEMP_TRAINEE_CUSTOM_RANKS.get(milStr) || t.rank || '');
 
-            const isOfficer = getTraineeClassification(currentRank || t.rank) === 'officer';
-            const classBadge = isOfficer 
+            const traineeCat = getTraineeClassification(currentRank || t.rank, t.category);
+            const classBadge = traineeCat === 'officer'
                 ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 small">ضابط</span>'
-                : '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 small">ضابط صف</span>';
+                : (traineeCat === 'soldier'
+                    ? '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 small">جندي</span>'
+                    : (traineeCat === 'civilian'
+                        ? '<span class="badge bg-purple bg-opacity-10 text-purple border small">مدني</span>'
+                        : '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 small">ضابط صف</span>'));
 
             const checkboxHTML = isAdded
                 ? `<input type="checkbox" class="form-check-input" checked disabled title="تمت إضافته للمشاركين">`
@@ -5164,6 +5525,29 @@
         'شرق دارفور': ['الضعين', 'عديلة', 'عسلاية', 'بحر العرب', 'أبو كارنكا', 'الفردوس']
     };
 
+    if (window.getActiveLookups) {
+        const dbLookups = window.getActiveLookups();
+        if (dbLookups.state_city && Object.keys(dbLookups.state_city).length > 0) {
+            Object.keys(MOCK_SUDAN_STATES_CITIES).forEach(k => delete MOCK_SUDAN_STATES_CITIES[k]);
+            Object.assign(MOCK_SUDAN_STATES_CITIES, dbLookups.state_city);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const purposeSel = document.getElementById('requestPurposeSelect');
+        if (purposeSel && Object.keys(PURPOSE_SUBPURPOSE_MAP).length > 0) {
+            const currentVal = purposeSel.value;
+            let opts = '<option value="" disabled selected>-- اختر الغرض من الطلب --</option>';
+            Object.keys(PURPOSE_SUBPURPOSE_MAP).forEach(p => {
+                opts += `<option value="${p}">${p}</option>`;
+            });
+            purposeSel.innerHTML = opts;
+            if (currentVal && PURPOSE_SUBPURPOSE_MAP[currentVal]) {
+                purposeSel.value = currentVal;
+            }
+        }
+    });
+
     function handleMockTraineeCategoryChange() {
         const catSelect = document.getElementById('mockTraineeCategory');
         const rankSelect = document.getElementById('mockTraineeRank');
@@ -5175,6 +5559,8 @@
             ranks = ['ملازم', 'ملازم أول', 'نقيب', 'رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق'];
         } else if (cat === 'nco') {
             ranks = ['جندي', 'وكيل عريف', 'عريف', 'رقيب', 'رقيب أول', 'مساعد', 'مساعد أول'];
+        } else if (cat === 'soldier') {
+            ranks = ['جندي', 'جندي أول', 'وكيل عريف', 'عريف'];
         } else {
             ranks = ['موظف مدني', 'أخصائي', 'باحث', 'مهندس', 'فني', 'إداري'];
         }
@@ -5313,7 +5699,7 @@
         // ضبط التصنيف الافتراضي
         const catSelect = document.getElementById('mockTraineeCategory');
         if (catSelect) {
-            catSelect.value = (classification === 'ncos' ? 'nco' : (classification === 'civilians' ? 'civilian' : 'officer'));
+            catSelect.value = (classification === 'ncos' ? 'nco' : (classification === 'soldiers' ? 'soldier' : (classification === 'civilians' ? 'civilian' : 'officer')));
         }
         handleMockTraineeCategoryChange();
 
@@ -5583,60 +5969,15 @@
         });
 
         const supervisorVal = supervisorSelect.value;
+        const selectedSubject = getSelectedSetupSubject();
         const reqInternalId = CURRENT_EDIT_EXAM_ID 
             ? formatRequestId(TEMP_CURRENT_REQUEST.internal_id) 
             : generateAnnualInternalRequestId();
 
-        const examObj = {
-            id: CURRENT_EDIT_EXAM_ID || Date.now(),
-            request_internal_id: reqInternalId,
-            exam_number: reqInternalId,
-            code: reqInternalId,
-            signal_number: TEMP_CURRENT_REQUEST.signal_number,
-            source_entity: TEMP_CURRENT_REQUEST.source_entity,
-            host_entity: TEMP_CURRENT_REQUEST.source_entity,
-            classification: TEMP_CURRENT_REQUEST.classification || 'officers',
-            classification_label: (TEMP_CURRENT_REQUEST.classification === 'ncos' ? 'ضباط صف' : 'ضباط'),
-            purpose: TEMP_CURRENT_REQUEST.purpose,
-            sub_purpose: TEMP_CURRENT_REQUEST.sub_purpose || '',
-            destination_country: TEMP_CURRENT_REQUEST.destination_country || '',
-            receipt_date: TEMP_CURRENT_REQUEST.receipt_date,
-            exam_date: TEMP_CURRENT_REQUEST.exam_date || '',
-            exam_time: TEMP_CURRENT_REQUEST.exam_time || '',
-            exam_day_name: TEMP_CURRENT_REQUEST.exam_day_name || (TEMP_CURRENT_REQUEST.exam_date ? getArabicDayName(TEMP_CURRENT_REQUEST.exam_date) : ''),
-            subject: 'حاسوب',
-            title: 'امتحان تحديد المستوى (حاسوب)',
-            target_course: formatDisplayPurpose(TEMP_CURRENT_REQUEST.purpose, TEMP_CURRENT_REQUEST.sub_purpose),
-            supervising_teacher: supervisorVal,
-            supervisor: supervisorVal,
-            assessment_type: 'theory_and_practical',
-            theory_max_grade: theory,
-            practical_max_grade: practical,
-            total_max_grade: total,
-            status: 'in_progress',
-            status_label: 'قيد التنفيذ',
-            status_badge_class: 'badge-status-in-progress',
-            is_confirmed: false,
-            trainees: JSON.parse(JSON.stringify(participantsList)),
-            trainees_count: participantsList.length,
-            subjects: [{
-                name: 'حاسوب',
-                status: 'pending',
-                assessment_type: 'theory_and_practical',
-                total_max_grade: total,
-                theory_max_grade: theory,
-                practical_max_grade: practical
-            }],
-            subjects_count: 1,
-            official_request_image: TEMP_CURRENT_REQUEST.official_request_image !== undefined ? TEMP_CURRENT_REQUEST.official_request_image : Boolean(TEMP_CURRENT_REQUEST.official_request_image_data),
-            official_request_image_data: TEMP_CURRENT_REQUEST.official_request_image_data || null,
-            created_at: new Date().toISOString().split('T')[0]
-        };
-
-        // إرسال البيانات فورياً لقاعدة البيانات الفعلية
+        // إرسال البيانات فورياً لقاعدة البيانات الفعلية مع المرفق الرسمي والمادة المختارة
         const backendPayload = {
-            id: CURRENT_EDIT_EXAM_ID,
-            db_id: CURRENT_EDIT_EXAM_ID,
+            id: CURRENT_EDIT_EXAM_ID || '',
+            db_id: CURRENT_EDIT_EXAM_ID || '',
             signal_number: TEMP_CURRENT_REQUEST.signal_number,
             source_entity: TEMP_CURRENT_REQUEST.source_entity,
             host_entity: TEMP_CURRENT_REQUEST.host_entity || TEMP_CURRENT_REQUEST.source_entity,
@@ -5645,8 +5986,10 @@
             sub_purpose: TEMP_CURRENT_REQUEST.sub_purpose || '',
             classification: TEMP_CURRENT_REQUEST.classification || 'officers',
             receipt_date: TEMP_CURRENT_REQUEST.receipt_date,
-            exam_date: TEMP_CURRENT_REQUEST.exam_date || '',
+            exam_date: TEMP_CURRENT_REQUEST.exam_date || TEMP_CURRENT_REQUEST.receipt_date || '',
             exam_time: TEMP_CURRENT_REQUEST.exam_time || '09:00',
+            subject: selectedSubject,
+            assessment_type: 'theory_and_practical',
             supervisor: supervisorVal,
             theory_max_grade: theory,
             practical_max_grade: practical,
@@ -5654,18 +5997,15 @@
             trainees: participantsList
         };
 
-        fetch('/special-exams/placement/save/', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCsrfToken()
-            },
-            body: JSON.stringify(backendPayload)
-        })
-        .then(res => res.json())
-        .then(resData => {
-            if (resData.success && resData.order) {
-                const savedOrder = resData.order;
+        const finalizeBtn = document.getElementById('btnFinalizeSetup');
+        const finalizeText = document.getElementById('btnFinalizeSetupText');
+        const originalText = finalizeText ? finalizeText.textContent : '';
+        if (finalizeBtn) finalizeBtn.disabled = true;
+        if (finalizeText) finalizeText.textContent = 'جاري الحفظ...';
+
+        persistPlacementOrderToBackend(backendPayload, TEMP_OFFICIAL_IMAGE_FILE, TEMP_OFFICIAL_IMAGE_REMOVED)
+            .then(savedOrder => {
+                savedOrder.exam_day_name = savedOrder.exam_date ? getArabicDayName(savedOrder.exam_date) : '';
                 if (CURRENT_EDIT_EXAM_ID) {
                     const idx = ALL_EXAMS.findIndex(e => String(e.id) === String(CURRENT_EDIT_EXAM_ID) || String(e.db_id) === String(CURRENT_EDIT_EXAM_ID));
                     if (idx !== -1) {
@@ -5676,32 +6016,23 @@
                 } else {
                     ALL_EXAMS.unshift(savedOrder);
                 }
+
+                TEMP_OFFICIAL_IMAGE_FILE = null;
+                TEMP_OFFICIAL_IMAGE_REMOVED = false;
                 saveCustomExamsToStorage();
+
+                const setupModal = bootstrap.Modal.getInstance(document.getElementById('examSetupModal'));
+                if (setupModal) setupModal.hide();
+
                 renderAllExamsViews();
-            }
-        })
-        .catch(err => {
-            console.warn('Backend save notice:', err);
-        });
-
-        if (CURRENT_EDIT_EXAM_ID) {
-            const idx = ALL_EXAMS.findIndex(e => String(e.id) === String(CURRENT_EDIT_EXAM_ID));
-            if (idx !== -1) {
-                examObj.created_at = ALL_EXAMS[idx].created_at || examObj.created_at;
-                examObj.is_confirmed = ALL_EXAMS[idx].is_confirmed || false;
-                examObj.holding_confirmed_at = ALL_EXAMS[idx].holding_confirmed_at || null;
-                ALL_EXAMS[idx] = examObj;
-            }
-        } else {
-            ALL_EXAMS.unshift(examObj);
-        }
-
-        saveCustomExamsToStorage();
-
-        const setupModal = bootstrap.Modal.getInstance(document.getElementById('examSetupModal'));
-        if (setupModal) setupModal.hide();
-
-        renderAllExamsViews();
+            })
+            .catch(err => {
+                showSetupValidationAlert([err.message || 'تعذر حفظ إعدادات الامتحان، يرجى المحاولة مرة أخرى.']);
+            })
+            .finally(() => {
+                if (finalizeBtn) finalizeBtn.disabled = false;
+                if (finalizeText && originalText) finalizeText.textContent = originalText;
+            });
     }
 
     function openEditExamModal(examId, options = {}) {
@@ -5739,16 +6070,18 @@
         document.getElementById('requestExamTimeInput').value = exam.exam_time || '';
         handleRequestExamDateChange();
 
-        TEMP_OFFICIAL_IMAGE_DATA = exam.official_request_image_data || (exam.official_request_image ? 'DEFAULT_IMAGE' : null);
+        TEMP_OFFICIAL_IMAGE_FILE = null;
+        TEMP_OFFICIAL_IMAGE_REMOVED = false;
+        TEMP_OFFICIAL_IMAGE_DATA = exam.official_request_image_url || exam.official_request_image_data || (exam.official_request_image ? 'DEFAULT_IMAGE' : null);
         ORIGINAL_OFFICIAL_IMAGE_DATA = TEMP_OFFICIAL_IMAGE_DATA;
         if (TEMP_OFFICIAL_IMAGE_DATA) {
             showOfficialImagePreview(
                 TEMP_OFFICIAL_IMAGE_DATA === 'DEFAULT_IMAGE' ? "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22600%22%20height%3D%22850%22%20viewBox%3D%220%200%20600%20850%22%3E%3Crect%20fill%3D%22%23ffffff%22%20width%3D%22600%22%20height%3D%22850%22%20stroke%3D%22%23cbd5e1%22%20stroke-width%3D%223%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%22120%22%20font-size%3D%2220%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%231e293b%22%3E%D8%AC%D9%85%D9%87%D9%88%D8%B1%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%3C%2Ftext%3E%3Ctext%20x%3D%2250%25%22%20y%3D%22155%22%20font-size%3D%2216%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%230e7490%22%3E%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%AA%20%D8%A7%D9%84%D9%85%D8%B3%D9%84%D8%AD%D8%A9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%D9%8A%D8%A9%20-%20%D8%A5%D8%B4%D8%A7%D8%B1%D8%A9%20%D8%B7%D9%84%D8%A8%20%D8%B1%D8%B3%D9%85%D9%8A%D8%A9%3C%2Ftext%3E%3Cline%20x1%3D%2260%22%20y1%3D%22180%22%20x2%3D%22540%22%20y2%3D%22180%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%2F%3E%3Ctext%20x%3D%22500%22%20y%3D%22240%22%20font-size%3D%2215%22%20font-family%3D%22Arial%22%20text-anchor%3D%22end%22%20fill%3D%22%23334155%22%3E%D8%A7%D9%84%D9%85%D9%88%D8%B6%D9%88%D8%B9%3A%20%D8%B7%D9%84%D8%A8%20%D8%B9%D9%82%D8%AF%20%D8%A7%D9%85%D8%AA%D8%AD%D8%A7%D9%86%20%D8%AA%D8%AD%D8%AF%D9%8A%D8%AF%20%D9%85%D8%B3%D8%AA%D9%88%D9%89%20%28%D8%AD%D8%A7%D8%B3%D9%88%D8%A8%29%3C%2Ftext%3E%3Ccircle%20cx%3D%22120%22%20cy%3D%22720%22%20r%3D%2245%22%20fill%3D%22none%22%20stroke%3D%22%230e7490%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%225%2C5%22%2F%3E%3Ctext%20x%3D%22120%22%20y%3D%22725%22%20font-size%3D%2213%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%230e7490%22%3E%D8%AE%D8%AA%D9%85%20%D8%B1%D8%B3%D9%85%D9%8A%3C%2Ftext%3E%3C%2Fsvg%3E" : TEMP_OFFICIAL_IMAGE_DATA,
-                `صورة الطلب الرسمي (${internalId})`,
+                exam.official_request_image_name || `صورة الطلب الرسمي (${internalId})`,
                 'الصورة المحفوظة مسبقاً مع الطلب'
             );
         } else {
-            removeOfficialImageAttachment();
+            removeOfficialImageAttachment(false);
         }
 
         TEMP_SETUP_PARTICIPANTS = new Map();
@@ -5794,7 +6127,7 @@
         const internalId = exam.request_internal_id || formatRequestId(exam.exam_number || exam.id);
         const purpose = exam.purpose || '';
         const subPurpose = exam.sub_purpose || '';
-        const classification = exam.classification_label || (exam.classification === 'ncos' ? 'ضباط صف' : 'ضباط');
+        const classification = exam.classification_label || getClassificationLabel(exam.classification);
 
         document.getElementById('confirmHoldingExamSubtitle').textContent = `${internalId} — إشارة: ${exam.signal_number || '-'}`;
         document.getElementById('confirmHoldingExamCode').textContent = internalId;
@@ -6045,7 +6378,7 @@
         const trainees = exam.trainees || [];
         const examNumber = exam.request_internal_id || formatRequestId(exam.exam_number || exam.id);
         const signalNo = exam.signal_number || exam.code || '-';
-        const classification = exam.classification_label || (exam.classification === 'ncos' ? 'ضباط صف' : 'ضباط');
+        const classification = exam.classification_label || getClassificationLabel(exam.classification);
 
         // 1. رأس الصفحة: رقم الطلب، الرقم الإشاري، والحالة الرسمية فقط
         const reqNumEl = document.getElementById('screenExamRequestNumber');
@@ -6115,14 +6448,21 @@
 
         const reqContainer = document.getElementById('screenOfficialRequestContainer');
         if (reqContainer) {
-            if (exam.official_request_image || exam.official_request_image_data) {
+            const imgSrc = exam.official_request_image_url || exam.official_request_image_data || '';
+            if (exam.official_request_image || imgSrc) {
+                const thumbHTML = imgSrc ? `
+                    <img src="${imgSrc}" alt="صورة الإشارة" onclick="previewCurrentExamOfficialRequest()" class="rounded border shadow-xs flex-shrink-0" style="width: 44px; height: 44px; object-fit: cover; cursor: pointer;" title="اضغط لمعاينة صورة الإشارة">
+                ` : '';
                 reqContainer.innerHTML = `
-                    <div class="d-flex align-items-center justify-content-between mt-1">
-                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-1 px-2 small d-inline-flex align-items-center gap-1">
-                            <i class="bi bi-file-earmark-check"></i>
-                            <span>طلب رسمي مرفق</span>
-                        </span>
-                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2 rounded-2" onclick="previewCurrentExamOfficialRequest()" title="معاينة صورة الطلب">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                        <div class="d-flex align-items-center gap-2 text-truncate">
+                            ${thumbHTML}
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 py-1 px-2 small d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-file-earmark-check"></i>
+                                <span>طلب رسمي مرفق</span>
+                            </span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-primary fw-bold py-1 px-2 rounded-2 flex-shrink-0" onclick="previewCurrentExamOfficialRequest()" title="معاينة صورة الطلب">
                             <i class="bi bi-eye me-1"></i>عرض المرفق
                         </button>
                     </div>
@@ -6155,6 +6495,16 @@
         }
 
         // 3. بطاقة بيانات الامتحان (بدون تاريخ الامتحان ووقت الانعقاد)
+        const subjectName = exam.subject || 'حاسوب';
+        const subjectDisplayEl = document.getElementById('screenExamSubjectDisplay');
+        if (subjectDisplayEl) subjectDisplayEl.textContent = subjectName;
+        const subjectIconEl = document.getElementById('screenExamSubjectIcon');
+        if (subjectIconEl) subjectIconEl.className = `bi ${getSubjectIconClass(subjectName)} text-primary me-1`;
+        const assessmentBadgeEl = document.getElementById('screenExamAssessmentBadge');
+        if (assessmentBadgeEl) {
+            assessmentBadgeEl.textContent = (exam.assessment_type === 'theory_only') ? 'نظري فقط' : 'نظري وعملي';
+        }
+
         const supervisor = exam.supervising_teacher || exam.supervisor || '';
         const supervisorEl = document.getElementById('screenExamSupervisor');
         if (supervisorEl) {
@@ -6488,7 +6838,7 @@
 
         const classBadge = document.getElementById('detailsAddTraineeClassBadge');
         if (classBadge) {
-            classBadge.textContent = exam.classification_label || (exam.classification === 'ncos' ? 'ضباط صف' : 'ضباط');
+            classBadge.textContent = exam.classification_label || getClassificationLabel(exam.classification);
         }
 
         const examNumBadge = document.getElementById('detailsAddTraineeExamNumberBadge');
@@ -6541,16 +6891,13 @@
 
             const cat = getTraineeClassification(t.rank, t.category);
             if (exam.classification === 'ncos' && cat !== 'nco') return false;
+            if (exam.classification === 'soldiers' && cat !== 'soldier') return false;
             if (exam.classification === 'civilians' && cat !== 'civilian') return false;
-            if (exam.classification !== 'ncos' && exam.classification !== 'civilians' && cat !== 'officer') return false;
+            if (exam.classification !== 'ncos' && exam.classification !== 'soldiers' && exam.classification !== 'civilians' && cat !== 'officer') return false;
 
             if (q) {
-                const milMatch = milStr.toLowerCase().includes(q);
-                const nameMatch = (t.name || '').toLowerCase().includes(q);
-                const rankMatch = (t.rank || '').toLowerCase().includes(q);
-                const forceMatch = (t.force || '').toLowerCase().includes(q);
-                const unitMatch = (t.unit || '').toLowerCase().includes(q);
-                return milMatch || nameMatch || rankMatch || forceMatch || unitMatch;
+                const haystack = `${milStr} ${t.name || ''} ${t.rank || ''} ${t.force || ''} ${t.unit || ''}`;
+                return window.SmartSearch ? window.SmartSearch.matches(haystack, q) : haystack.toLowerCase().includes(q);
             }
             return true;
         }).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
@@ -6647,6 +6994,8 @@
             receipt_date: exam.receipt_date || '',
             exam_date: exam.exam_date || '',
             exam_time: exam.exam_time || '09:00',
+            subject: exam.subject || 'حاسوب',
+            assessment_type: exam.assessment_type || 'theory_and_practical',
             supervisor: exam.supervising_teacher || exam.supervisor || '',
             theory_max_grade: exam.subjects && exam.subjects[0] ? exam.subjects[0].theory_max_grade : 50,
             practical_max_grade: exam.subjects && exam.subjects[0] ? exam.subjects[0].practical_max_grade : 50,
@@ -6988,16 +7337,18 @@
 
         handleRequestExamDateChange();
 
-        TEMP_OFFICIAL_IMAGE_DATA = exam.official_request_image_data || (exam.official_request_image ? 'DEFAULT_IMAGE' : null);
+        TEMP_OFFICIAL_IMAGE_FILE = null;
+        TEMP_OFFICIAL_IMAGE_REMOVED = false;
+        TEMP_OFFICIAL_IMAGE_DATA = exam.official_request_image_url || exam.official_request_image_data || (exam.official_request_image ? 'DEFAULT_IMAGE' : null);
         ORIGINAL_OFFICIAL_IMAGE_DATA = TEMP_OFFICIAL_IMAGE_DATA;
         if (TEMP_OFFICIAL_IMAGE_DATA) {
             showOfficialImagePreview(
                 TEMP_OFFICIAL_IMAGE_DATA === 'DEFAULT_IMAGE' ? "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22600%22%20height%3D%22850%22%20viewBox%3D%220%200%20600%20850%22%3E%3Crect%20fill%3D%22%23ffffff%22%20width%3D%22600%22%20height%3D%22850%22%20stroke%3D%22%23cbd5e1%22%20stroke-width%3D%223%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%22120%22%20font-size%3D%2220%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%231e293b%22%3E%D8%AC%D9%85%D9%87%D9%88%D8%B1%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%3C%2Ftext%3E%3Ctext%20x%3D%2250%25%22%20y%3D%22155%22%20font-size%3D%2216%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%230e7490%22%3E%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%AA%20%D8%A7%D9%84%D9%85%D8%B3%D9%84%D8%AD%D8%A9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%D9%8A%D8%A9%20-%20%D8%A5%D8%B4%D8%A7%D8%B1%D8%A9%20%D8%B7%D9%84%D8%A8%20%D8%B1%D8%B3%D9%85%D9%8A%D8%A9%3C%2Ftext%3E%3Cline%20x1%3D%2260%22%20y1%3D%22180%22%20x2%3D%22540%22%20y2%3D%22180%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%2F%3E%3Ctext%20x%3D%22500%22%20y%3D%22240%22%20font-size%3D%2215%22%20font-family%3D%22Arial%22%20text-anchor%3D%22end%22%20fill%3D%22%23334155%22%3E%D8%A7%D9%84%D9%85%D9%88%D8%B6%D9%88%D8%B9%3A%20%D8%B7%D9%84%D8%A8%20%D8%B9%D9%82%D8%AF%20%D8%A7%D9%85%D8%AA%D8%AD%D8%A7%D9%86%20%D8%AA%D8%AD%D8%AF%D9%8A%D8%AF%20%D9%85%D8%B3%D8%AA%D9%88%D9%89%20%28%D8%AD%D8%A7%D8%B3%D9%88%D8%A8%29%3C%2Ftext%3E%3Ccircle%20cx%3D%22120%22%20cy%3D%22720%22%20r%3D%2245%22%20fill%3D%22none%22%20stroke%3D%22%230e7490%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%225%2C5%22%2F%3E%3Ctext%20x%3D%22120%22%20y%3D%22725%22%20font-size%3D%2213%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%230e7490%22%3E%D8%AE%D8%AA%D9%85%20%D8%B1%D8%B3%D9%85%D9%8A%3C%2Ftext%3E%3C%2Fsvg%3E" : TEMP_OFFICIAL_IMAGE_DATA,
-                `صورة الطلب الرسمي (${internalId})`,
+                exam.official_request_image_name || `صورة الطلب الرسمي (${internalId})`,
                 'الصورة المحفوظة مسبقاً مع الطلب'
             );
         } else {
-            removeOfficialImageAttachment();
+            removeOfficialImageAttachment(false);
         }
 
         const modal = new bootstrap.Modal(document.getElementById('createExamModal'));
@@ -7100,6 +7451,66 @@
             saveCustomSourceEntityToStorage(sourceVal);
         }
 
+        const examDbId = exam.db_id || (String(exam.id).match(/^\d+$/) ? exam.id : null);
+        if (examDbId) {
+            const payload = {
+                id: examDbId,
+                db_id: examDbId,
+                signal_number: exam.signal_number,
+                source_entity: exam.source_entity,
+                host_entity: exam.host_entity || exam.source_entity,
+                destination_country: exam.destination_country || '',
+                purpose: exam.purpose,
+                sub_purpose: exam.sub_purpose || '',
+                classification: exam.classification || 'officers',
+                receipt_date: exam.receipt_date,
+                exam_date: exam.exam_date || exam.receipt_date || '',
+                exam_time: exam.exam_time || '09:00',
+                subject: exam.subject || 'حاسوب',
+                assessment_type: exam.assessment_type || 'theory_and_practical',
+                supervisor: exam.supervising_teacher || exam.supervisor || '',
+                theory_max_grade: typeof exam.theory_max_grade !== 'undefined' ? exam.theory_max_grade : 50,
+                practical_max_grade: typeof exam.practical_max_grade !== 'undefined' ? exam.practical_max_grade : 50,
+                total_max_grade: typeof exam.total_max_grade !== 'undefined' ? exam.total_max_grade : 100,
+                trainees: (exam.trainees || []).map(t => ({
+                    military_number: String(t.military_number),
+                    name: t.name,
+                    rank: t.rank,
+                    force: t.force || '',
+                    unit: t.unit || ''
+                }))
+            };
+
+            const saveBtn = document.getElementById('btnProceedToSetup');
+            if (saveBtn) saveBtn.disabled = true;
+
+            persistPlacementOrderToBackend(payload, TEMP_OFFICIAL_IMAGE_FILE, TEMP_OFFICIAL_IMAGE_REMOVED)
+                .then(savedOrder => {
+                    savedOrder.exam_day_name = savedOrder.exam_date ? getArabicDayName(savedOrder.exam_date) : '';
+                    const idx = ALL_EXAMS.findIndex(e => String(e.id) === String(exam.id));
+                    if (idx !== -1) ALL_EXAMS[idx] = savedOrder;
+
+                    TEMP_OFFICIAL_IMAGE_FILE = null;
+                    TEMP_OFFICIAL_IMAGE_REMOVED = false;
+                    saveCustomExamsToStorage();
+
+                    const reqModal = bootstrap.Modal.getInstance(document.getElementById('createExamModal'));
+                    if (reqModal) reqModal.hide();
+
+                    IS_EDITING_REQUEST_FROM_DETAILS = false;
+
+                    renderAllExamsViews();
+                    showExamDetailsScreen(savedOrder.id);
+                })
+                .catch(err => {
+                    showRequestValidationAlert([err.message || 'تعذر حفظ تعديلات الطلب في قاعدة البيانات.']);
+                })
+                .finally(() => {
+                    if (saveBtn) saveBtn.disabled = false;
+                });
+            return;
+        }
+
         saveCustomExamsToStorage();
 
         const reqModal = bootstrap.Modal.getInstance(document.getElementById('createExamModal'));
@@ -7130,8 +7541,8 @@
         hideSetupValidationAlert();
 
         const internalId = exam.request_internal_id || formatRequestId(exam.exam_number || exam.id);
-        document.getElementById('examSetupModalTitle').textContent = `تعديل بيانات الامتحان (حاسوب) — ${internalId}`;
-        document.getElementById('examSetupModalSubtitle').textContent = `تعديل المعلم المشرف وتوزيع الدرجات للسجل ${internalId}`;
+        setSelectedSetupSubject(exam.subject || 'حاسوب');
+        document.getElementById('examSetupModalSubtitle').textContent = `تعديل مادة الامتحان والمعلم المشرف وتوزيع الدرجات للسجل ${internalId}`;
 
         // إخفاء زر الرجوع للطلب وإظهار زر إلغاء
         const backBtn = document.getElementById('btnBackToRequestModal');
@@ -7218,6 +7629,9 @@
         }
 
         // تحديث بيانات الامتحان في السجل الحالي دون المساس بقائمة الدارسين أو موعد الامتحان
+        const selectedSubject = getSelectedSetupSubject();
+        exam.subject = selectedSubject;
+        exam.title = `امتحان تحديد المستوى (${selectedSubject})`;
         exam.theory_max_grade = theory;
         exam.practical_max_grade = practical;
         exam.total_max_grade = total;
@@ -7225,9 +7639,68 @@
         exam.supervisor = supervisorSelect.value;
 
         if (exam.subjects && exam.subjects.length > 0) {
+            exam.subjects[0].name = selectedSubject;
             exam.subjects[0].theory_max_grade = theory;
             exam.subjects[0].practical_max_grade = practical;
             exam.subjects[0].total_max_grade = total;
+        }
+
+        const examDbId = exam.db_id || (String(exam.id).match(/^\d+$/) ? exam.id : null);
+        if (examDbId) {
+            const payload = {
+                id: examDbId,
+                db_id: examDbId,
+                signal_number: exam.signal_number || '',
+                source_entity: exam.source_entity || '',
+                host_entity: exam.host_entity || exam.source_entity || '',
+                destination_country: exam.destination_country || '',
+                purpose: exam.purpose || '',
+                sub_purpose: exam.sub_purpose || '',
+                classification: exam.classification || 'officers',
+                receipt_date: exam.receipt_date || '',
+                exam_date: exam.exam_date || exam.receipt_date || '',
+                exam_time: exam.exam_time || '09:00',
+                subject: selectedSubject,
+                assessment_type: exam.assessment_type || 'theory_and_practical',
+                supervisor: supervisorSelect.value,
+                theory_max_grade: theory,
+                practical_max_grade: practical,
+                total_max_grade: total,
+                trainees: (exam.trainees || []).map(t => ({
+                    military_number: String(t.military_number),
+                    name: t.name,
+                    rank: t.rank,
+                    force: t.force || '',
+                    unit: t.unit || ''
+                }))
+            };
+
+            const saveBtn = document.getElementById('btnFinalizeSetup');
+            if (saveBtn) saveBtn.disabled = true;
+
+            persistPlacementOrderToBackend(payload, null, false)
+                .then(savedOrder => {
+                    savedOrder.exam_day_name = savedOrder.exam_date ? getArabicDayName(savedOrder.exam_date) : '';
+                    const idx = ALL_EXAMS.findIndex(e => String(e.id) === String(exam.id));
+                    if (idx !== -1) ALL_EXAMS[idx] = savedOrder;
+
+                    saveCustomExamsToStorage();
+
+                    const setupModal = bootstrap.Modal.getInstance(document.getElementById('examSetupModal'));
+                    if (setupModal) setupModal.hide();
+
+                    IS_EDITING_EXAM_FROM_DETAILS = false;
+
+                    renderAllExamsViews();
+                    showExamDetailsScreen(savedOrder.id);
+                })
+                .catch(err => {
+                    showSetupValidationAlert([err.message || 'تعذر حفظ تعديلات الامتحان في قاعدة البيانات.']);
+                })
+                .finally(() => {
+                    if (saveBtn) saveBtn.disabled = false;
+                });
+            return;
         }
 
         saveCustomExamsToStorage();
@@ -7299,7 +7772,9 @@
 
         const defaultSvg = "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22600%22%20height%3D%22850%22%20viewBox%3D%220%200%20600%20850%22%3E%3Crect%20fill%3D%22%23ffffff%22%20width%3D%22600%22%20height%3D%22850%22%20stroke%3D%22%23cbd5e1%22%20stroke-width%3D%223%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%22120%22%20font-size%3D%2220%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%231e293b%22%3E%D8%AC%D9%85%D9%87%D9%88%D8%B1%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%3C%2Ftext%3E%3Ctext%20x%3D%2250%25%22%20y%3D%22155%22%20font-size%3D%2216%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%230e7490%22%3E%D8%A7%D9%84%D9%82%D9%88%D8%A7%D8%AA%20%D8%A7%D9%84%D9%85%D8%B3%D9%84%D8%AD%D8%A9%20%D8%A7%D9%84%D8%B3%D9%88%D8%AF%D8%A7%D9%86%D9%8A%D8%A9%20-%20%D8%A5%D8%B4%D8%A7%D8%B1%D8%A9%20%D8%B7%D9%84%D8%A8%20%D8%B1%D8%B3%D9%85%D9%8A%D8%A9%3C%2Ftext%3E%3Cline%20x1%3D%2260%22%20y1%3D%22180%22%20x2%3D%22540%22%20y2%3D%22180%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%2F%3E%3Ctext%20x%3D%22500%22%20y%3D%22240%22%20font-size%3D%2215%22%20font-family%3D%22Arial%22%20text-anchor%3D%22end%22%20fill%3D%22%23334155%22%3E%D8%A7%D9%84%D9%85%D9%88%D8%B6%D9%88%D8%B9%3A%20%D8%B7%D9%84%D8%A8%20%D8%B9%D9%82%D8%AF%20%D8%A7%D9%85%D8%AA%D8%AD%D8%A7%D9%86%20%D8%AA%D8%AD%D8%AF%D9%8A%D8%AF%20%D9%85%D8%B3%D8%AA%D9%88%D9%89%20%28%D8%AD%D8%A7%D8%B3%D9%88%D8%A8%29%3C%2Ftext%3E%3Ctext%20x%3D%22500%22%20y%3D%22290%22%20font-size%3D%2214%22%20font-family%3D%22Arial%22%20text-anchor%3D%22end%22%20fill%3D%22%2364748b%22%3E%D8%A8%D9%86%D8%A7%D8%A1%20%D8%B9%D9%84%D9%89%20%D8%A7%D9%84%D8%AA%D9%88%D8%AC%D9%8A%D9%87%D8%A7%D8%AA%20%D9%8A%D8%B1%D8%AC%D9%89%20%D8%AA%D8%B3%D9%87%D9%8A%D9%84%20%D8%A5%D8%AC%D8%B1%D8%A7%D8%A1%20%D8%A7%D9%84%D8%A7%D9%85%D8%AA%D8%AD%D8%A7%D9%86%20%D9%84%D9%84%D9%85%D8%B1%D8%B4%D8%AD%D9%8A%D9%86%20%D8%A7%D9%84%D9%85%D8%B1%D9%81%D9%82%D8%A9%20%D8%A3%D8%B3%D9%85%D8%A7%D8%A4%D9%87%D9%85.%3C%2Ftext%3E%3Ccircle%20cx%3D%22120%22%20cy%3D%22720%22%20r%3D%2245%22%20fill%3D%22none%22%20stroke%3D%22%230e7490%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%225%2C5%22%2F%3E%3Ctext%20x%3D%22120%22%20y%3D%22725%22%20font-size%3D%2213%22%20font-family%3D%22Arial%22%20font-weight%3D%22bold%22%20text-anchor%3D%22middle%22%20fill%3D%22%230e7490%22%3E%D8%AE%D8%AA%D9%85%20%D8%B1%D8%B3%D9%85%D9%8A%3C%2Ftext%3E%3C%2Fsvg%3E";
 
-        img.src = (exam && exam.official_request_image_data) ? exam.official_request_image_data : defaultSvg;
+        img.src = (exam && (exam.official_request_image_url || exam.official_request_image_data))
+            ? (exam.official_request_image_url || exam.official_request_image_data)
+            : defaultSvg;
         if (exam) {
             const reqLabel = exam.request_internal_id || formatRequestId(exam.exam_number || exam.id);
             meta.textContent = `الطلب الرسمي المعتمد لـ ${reqLabel} — إشارة رقم: ${exam.signal_number || exam.code}`;

@@ -690,15 +690,12 @@
         const searchInput = document.getElementById('traineeSearchInput');
         if (searchInput) {
             searchInput.addEventListener('input', function () {
-                const query = this.value.trim().toLowerCase();
+                const query = this.value.trim();
                 const rows = document.querySelectorAll('tr.trainee-row');
                 rows.forEach(r => {
-                    const text = (r.getAttribute('data-search') || '').toLowerCase();
-                    if (!query || text.includes(query)) {
-                        r.style.display = '';
-                    } else {
-                        r.style.display = 'none';
-                    }
+                    const text = r.getAttribute('data-search') || '';
+                    const matched = window.SmartSearch ? window.SmartSearch.matches(text, query) : (!query || text.toLowerCase().includes(query.toLowerCase()));
+                    r.style.display = matched ? '' : 'none';
                 });
             });
         }

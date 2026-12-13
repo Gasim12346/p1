@@ -2,6 +2,59 @@
 
 {% block title %}الدارسين | نظام تسجيل واستخراج النتائج{% endblock %}
 
+{% block extra_css %}
+<style>
+    .trainee-autocomplete-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .trainee-autocomplete-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        left: 0;
+        z-index: 1060;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 14px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+        max-height: 380px;
+        overflow-y: auto;
+        display: none;
+    }
+    .trainee-autocomplete-item {
+        padding: 0.7rem 1rem;
+        cursor: pointer;
+        border-bottom: 1px solid #f1f5f9;
+        transition: background-color 0.15s ease;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+    .trainee-autocomplete-item:last-child {
+        border-bottom: none;
+    }
+    .trainee-autocomplete-item:hover,
+    .trainee-autocomplete-item.active {
+        background-color: #eff6ff;
+    }
+    .trainee-autocomplete-empty {
+        padding: 0.9rem 1rem;
+        text-align: center;
+        color: #64748b;
+        font-size: 0.88rem;
+    }
+    mark.autocomplete-mark {
+        background-color: #fef08a;
+        color: #0f172a;
+        padding: 0 2px;
+        border-radius: 3px;
+        font-weight: 700;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
 <!-- Page Header -->
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
@@ -56,6 +109,13 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link rounded-pill fw-bold px-3 py-2 {% if category_filter == 'soldier' %}active bg-success text-white{% else %}bg-light text-dark border{% endif %}" href="?category=soldier{% if search_query %}&q={{ search_query }}{% endif %}">
+                            <i class="bi bi-person-fill-check me-1 {% if category_filter == 'soldier' %}text-white{% else %}text-success{% endif %}"></i>
+                            جنود
+                            <span class="badge {% if category_filter == 'soldier' %}bg-white text-success{% else %}bg-success text-white{% endif %} ms-1 rounded-pill">{{ counts.soldier }}</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link rounded-pill fw-bold px-3 py-2 {% if category_filter == 'civilian' %}active bg-purple text-white{% else %}bg-light text-dark border{% endif %}" style="{% if category_filter == 'civilian' %}background-color: #7e22ce !important; color: white !important;{% endif %}" href="?category=civilian{% if search_query %}&q={{ search_query }}{% endif %}">
                             <i class="bi bi-person-badge me-1" style="color: #7e22ce;"></i>
                             مدنيين
@@ -67,7 +127,7 @@
 
             <!-- Search Form -->
             <div class="col-lg-5">
-                <form method="get" class="d-flex gap-2">
+                <form method="get" id="traineesSearchForm" class="trainee-autocomplete-wrap">
                     {% if category_filter %}
                         <input type="hidden" name="category" value="{{ category_filter }}">
                     {% endif %}
@@ -75,7 +135,14 @@
                         <span class="input-group-text bg-white border-end-0 text-muted">
                             <i class="bi bi-search"></i>
                         </span>
-                        <input type="text" name="q" value="{{ search_query }}" class="form-control border-start-0" placeholder="بحث بالاسم، النمرة، الوحدة، القوة..." aria-label="بحث">
+                        <input type="text"
+                               id="traineeSearchInput"
+                               name="q"
+                               value="{{ search_query }}"
+                               class="form-control border-start-0"
+                               placeholder="بحث بالاسم، النمرة، الوحدة، القوة..."
+                               aria-label="بحث"
+                               autocomplete="off">
                         <button class="btn btn-outline-secondary px-3" type="submit">بحث</button>
                         {% if search_query %}
                             <a href="{% url 'training:trainees_list' %}{% if category_filter %}?category={{ category_filter }}{% endif %}" class="btn btn-light border text-danger" title="إلغاء البحث">
@@ -83,6 +150,7 @@
                             </a>
                         {% endif %}
                     </div>
+                    <div id="traineeAutocompleteMenu" class="trainee-autocomplete-menu" role="listbox"></div>
                 </form>
             </div>
         </div>
@@ -108,7 +176,7 @@
         <table class="table table-custom table-hover align-middle mb-0 text-nowrap">
             <thead>
                 <tr>
-                    <th style="min-width: 140px;">النمرة (مفتاح أساسي)</th>
+                    <th style="min-width: 140px;">النمرة </th>
                     <th style="min-width: 110px;">التصنيف</th>
                     <th style="min-width: 190px;">الاسم الكامل</th>
                     <th style="min-width: 100px;">الدفعة</th>
@@ -137,6 +205,10 @@
                             {% elif trainee.category == 'nco' %}
                                 <span class="badge badge-nco px-3 py-2 rounded-pill">
                                     <i class="bi bi-award me-1"></i> ضباط صف
+                                </span>
+                            {% elif trainee.category == 'soldier' %}
+                                <span class="badge badge-soldier px-3 py-2 rounded-pill">
+                                    <i class="bi bi-person-fill-check me-1"></i> جنود
                                 </span>
                             {% else %}
                                 <span class="badge badge-civilian px-3 py-2 rounded-pill">
@@ -189,16 +261,24 @@
 
                         <!-- الوحدة -->
                         <td>
+                            {% if trainee.category == 'civilian' %}
+                            <span class="text-muted small">--</span>
+                            {% else %}
                             <span class="text-secondary fw-semibold">
                                 <i class="bi bi-building text-muted me-1"></i>{{ trainee.unit|default:"-" }}
                             </span>
+                            {% endif %}
                         </td>
 
                         <!-- القوة -->
                         <td>
+                            {% if trainee.category == 'civilian' %}
+                            <span class="text-muted small">--</span>
+                            {% else %}
                             <span class="badge bg-light text-dark border px-2 py-1">
                                 {{ trainee.force|default:"-" }}
                             </span>
+                            {% endif %}
                         </td>
 
                         <!-- الإجراءات -->
@@ -396,16 +476,17 @@
                         </div>
                         <div class="row g-3">
                             <div class="col-md-3">
-                                <label class="form-label fw-bold text-dark">النمرة (أرقام فقط) <span class="text-danger">*</span></label>
-                                {{ form.military_number }}
+                                <label class="form-label fw-bold text-dark" for="categorySelect">التصنيف <span class="text-danger">*</span></label>
+                                <select name="category" id="categorySelect" class="form-select form-select-lg" required onchange="updateAddTraineeNumberLabel()">
+                                    <option value="officer" {% if not form.category.value or form.category.value == 'officer' %}selected{% endif %}>ضباط</option>
+                                    <option value="nco" {% if form.category.value == 'nco' %}selected{% endif %}>ضباط صف</option>
+                                    <option value="soldier" {% if form.category.value == 'soldier' %}selected{% endif %}>جنود</option>
+                                    <option value="civilian" {% if form.category.value == 'civilian' %}selected{% endif %}>مدنيين</option>
+                                </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label fw-bold text-dark">التصنيف <span class="text-danger">*</span></label>
-                                <select name="category" id="categorySelect" class="form-select form-select-lg" required>
-                                    <option value="officer" selected>ضباط</option>
-                                    <option value="nco">ضباط صف</option>
-                                    <option value="civilian">مدنيين</option>
-                                </select>
+                                <label class="form-label fw-bold text-dark" id="addTraineeNumberLabel" for="{{ form.military_number.id_for_label }}">رقم البطاقة <span class="text-danger">*</span></label>
+                                {{ form.military_number }}
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label fw-bold text-dark">الاسم الكامل <span class="text-danger">*</span></label>
@@ -633,6 +714,14 @@
         'شرق دارفور': ['الضعين', 'عديلة', 'عسلاية', 'بحر العرب', 'أبو كارنكا', 'الفردوس']
     };
 
+    if (window.getActiveLookups) {
+        const dbLookups = window.getActiveLookups();
+        if (dbLookups.state_city && Object.keys(dbLookups.state_city).length > 0) {
+            Object.keys(SUDAN_STATES_CITIES).forEach(k => delete SUDAN_STATES_CITIES[k]);
+            Object.assign(SUDAN_STATES_CITIES, dbLookups.state_city);
+        }
+    }
+
     function handleAddStateChange() {
         const stateSelect = document.getElementById('add_state_select');
         const customStateInput = document.getElementById('add_custom_state');
@@ -720,7 +809,44 @@
         }
     }
 
+    const TRAINEE_NUMBER_LABELS = {
+        officer: {
+            label: 'رقم البطاقة',
+            placeholder: 'أدخل رقم البطاقة (أرقام فقط، مثال: 10425)'
+        },
+        nco: {
+            label: 'نمرة عسكرية',
+            placeholder: 'أدخل النمرة العسكرية (أرقام فقط، مثال: 10425)'
+        },
+        soldier: {
+            label: 'نمرة عسكرية',
+            placeholder: 'أدخل النمرة العسكرية (أرقام فقط، مثال: 10425)'
+        },
+        civilian: {
+            label: 'رقم وطني',
+            placeholder: 'أدخل الرقم الوطني (أرقام فقط، مثال: 10425)'
+        }
+    };
+
+    function updateAddTraineeNumberLabel() {
+        const catSelect = document.getElementById('categorySelect');
+        const labelEl = document.getElementById('addTraineeNumberLabel');
+        const numberInput = document.getElementById('{{ form.military_number.id_for_label }}');
+        if (!catSelect || !labelEl) return;
+
+        const config = TRAINEE_NUMBER_LABELS[catSelect.value] || TRAINEE_NUMBER_LABELS.officer;
+        labelEl.innerHTML = `${config.label} <span class="text-danger">*</span>`;
+        if (numberInput) {
+            numberInput.placeholder = config.placeholder;
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
+        updateAddTraineeNumberLabel();
+        const addModal = document.getElementById('addTraineeModal');
+        if (addModal) {
+            addModal.addEventListener('show.bs.modal', updateAddTraineeNumberLabel);
+        }
         const existingState = document.getElementById('add_final_residence_state')?.value?.trim();
         const existingCity = document.getElementById('add_final_residence_city')?.value?.trim();
         if (existingState) {
@@ -755,6 +881,185 @@
                     syncAddCity();
                 }
             }
+        }
+
+        // الإكمال التلقائي الذكي في حقل بحث الدارسين (يبدأ من 3 أحرف ويعرض جميع المطابقين)
+        const searchForm = document.getElementById('traineesSearchForm');
+        const searchInput = document.getElementById('traineeSearchInput');
+        const acMenu = document.getElementById('traineeAutocompleteMenu');
+        const AUTOCOMPLETE_URL = "{% url 'training:trainee_autocomplete_api' %}";
+        const CURRENT_CATEGORY = "{{ category_filter|default:''|escapejs }}";
+
+        if (searchForm && searchInput && acMenu) {
+            let debounceTimer = null;
+            let activeIndex = -1;
+            let currentResults = [];
+            let fetchSeq = 0;
+
+            function escapeAcHtml(str) {
+                return window.SmartSearch ? window.SmartSearch.escapeHtml(str) : String(str || '');
+            }
+
+            function highlightAcText(text, query) {
+                const raw = String(text || '');
+                const safe = escapeAcHtml(raw);
+                const tokens = (query || '').trim().split(/\s+/).filter(Boolean);
+                if (!tokens.length || !raw) return safe;
+                const normText = window.SmartSearch ? window.SmartSearch.normalize(raw) : raw.toLowerCase();
+                if (normText.length !== raw.length) return safe;
+                const ranges = [];
+                tokens.forEach(tok => {
+                    const normTok = window.SmartSearch ? window.SmartSearch.normalize(tok) : tok.toLowerCase();
+                    if (!normTok) return;
+                    let idx = normText.indexOf(normTok);
+                    while (idx !== -1) {
+                        ranges.push([idx, idx + normTok.length]);
+                        idx = normText.indexOf(normTok, idx + normTok.length);
+                    }
+                });
+                if (!ranges.length) return safe;
+                ranges.sort((a, b) => a[0] - b[0]);
+                const merged = [ranges[0]];
+                for (let i = 1; i < ranges.length; i++) {
+                    const last = merged[merged.length - 1];
+                    if (ranges[i][0] <= last[1]) last[1] = Math.max(last[1], ranges[i][1]);
+                    else merged.push(ranges[i]);
+                }
+                let out = '';
+                let pos = 0;
+                merged.forEach(([s, e]) => {
+                    out += escapeAcHtml(raw.slice(pos, s));
+                    out += `<mark class="autocomplete-mark">${escapeAcHtml(raw.slice(s, e))}</mark>`;
+                    pos = e;
+                });
+                out += escapeAcHtml(raw.slice(pos));
+                return out;
+            }
+
+            function hideAcMenu() {
+                acMenu.style.display = 'none';
+                activeIndex = -1;
+            }
+
+            function selectAcItem(item, forceMilitary = false) {
+                if (!item) return;
+                const qVal = (searchInput.value || '').trim();
+                const isMilitaryQuery = forceMilitary || /^[0-9٠-٩۰-۹\-\/\s]+$/.test(qVal);
+                searchInput.value = isMilitaryQuery ? item.military_number : item.name;
+                hideAcMenu();
+                searchForm.submit();
+            }
+
+            function updateActiveHighlight() {
+                const items = acMenu.querySelectorAll('.trainee-autocomplete-item');
+                items.forEach((el, idx) => {
+                    el.classList.toggle('active', idx === activeIndex);
+                    if (idx === activeIndex) {
+                        el.scrollIntoView({ block: 'nearest' });
+                    }
+                });
+            }
+
+            function renderAcResults(results, query) {
+                currentResults = results || [];
+                activeIndex = -1;
+                if (!currentResults.length) {
+                    acMenu.innerHTML = `<div class="trainee-autocomplete-empty"><i class="bi bi-search me-1"></i> لا توجد اقتراحات مطابقة لـ "${escapeAcHtml(query)}"</div>`;
+                    acMenu.style.display = 'block';
+                    return;
+                }
+                let html = `<div class="px-3 py-2 bg-light border-bottom small fw-bold text-primary d-flex justify-content-between align-items-center sticky-top"><span><i class="bi bi-people-fill me-1"></i> الدارسين المطابقين</span><span class="badge bg-primary rounded-pill">${currentResults.length}</span></div>`;
+                currentResults.forEach((item, idx) => {
+                    const subParts = [item.unit, item.force].filter(Boolean).join(' — ');
+                    html += `
+                        <div class="trainee-autocomplete-item" data-index="${idx}" role="option">
+                            <div class="text-truncate">
+                                <div class="fw-bold text-dark">${highlightAcText(item.name, query)}</div>
+                                <div class="small text-muted text-truncate">
+                                    <span class="badge bg-primary bg-opacity-10 text-primary me-1">${escapeAcHtml(item.category_label)}</span>
+                                    ${subParts ? highlightAcText(subParts, query) : ''}
+                                </div>
+                            </div>
+                            <span class="badge bg-dark bg-opacity-10 text-dark font-monospace flex-shrink-0 px-2 py-1 ac-mil-badge" data-index="${idx}" title="اختيار بالنمرة العسكرية">نمرة: ${highlightAcText(item.military_number, query)}</span>
+                        </div>
+                    `;
+                });
+                acMenu.innerHTML = html;
+                acMenu.style.display = 'block';
+
+                acMenu.querySelectorAll('.ac-mil-badge').forEach(badge => {
+                    badge.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const idx = parseInt(this.getAttribute('data-index'), 10);
+                        selectAcItem(currentResults[idx], true);
+                    });
+                });
+
+                acMenu.querySelectorAll('.trainee-autocomplete-item').forEach(el => {
+                    el.addEventListener('mousedown', function (e) {
+                        e.preventDefault();
+                        const idx = parseInt(this.getAttribute('data-index'), 10);
+                        selectAcItem(currentResults[idx]);
+                    });
+                });
+            }
+
+            searchInput.addEventListener('input', function () {
+                const q = this.value.trim();
+                clearTimeout(debounceTimer);
+                if (!q) {
+                    currentResults = [];
+                    hideAcMenu();
+                    return;
+                }
+                const isNumeric = /^[0-9٠-٩۰-۹]+$/.test(q);
+                if ((!isNumeric && q.length < 3) || (isNumeric && q.length < 2)) {
+                    currentResults = [];
+                    acMenu.innerHTML = `<div class="trainee-autocomplete-empty"><i class="bi bi-keyboard me-1"></i> اكتب 3 أحرف على الأقل (أو رقمين للنمرة العسكرية) لعرض جميع الدارسين المطابقين...</div>`;
+                    acMenu.style.display = 'block';
+                    return;
+                }
+                const seq = ++fetchSeq;
+                debounceTimer = setTimeout(() => {
+                    const params = new URLSearchParams({ q: q });
+                    if (CURRENT_CATEGORY) params.set('category', CURRENT_CATEGORY);
+                    fetch(`${AUTOCOMPLETE_URL}?${params.toString()}`, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    })
+                    .then(r => r.ok ? r.json() : { results: [] })
+                    .then(data => {
+                        if (seq !== fetchSeq) return;
+                        renderAcResults(data.results || [], q);
+                    })
+                    .catch(() => {});
+                }, 150);
+            });
+
+            searchInput.addEventListener('keydown', function (e) {
+                if (acMenu.style.display !== 'block' || !currentResults.length) return;
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    activeIndex = (activeIndex + 1) % currentResults.length;
+                    updateActiveHighlight();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    activeIndex = (activeIndex - 1 + currentResults.length) % currentResults.length;
+                    updateActiveHighlight();
+                } else if (e.key === 'Enter' && activeIndex >= 0 && currentResults[activeIndex]) {
+                    e.preventDefault();
+                    selectAcItem(currentResults[activeIndex]);
+                } else if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    hideAcMenu();
+                }
+            });
+
+            document.addEventListener('click', function (e) {
+                if (!searchForm.contains(e.target)) {
+                    hideAcMenu();
+                }
+            });
         }
     });
 </script>

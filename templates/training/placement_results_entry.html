@@ -254,7 +254,15 @@
             <div class="text-dark small">تم اعتماد ورصد درجات هذا الامتحان في النظام بصورة نهائية، والسجل مقفل ضد التعديل أو الرصد لحماية موثوقية النتائج.</div>
         </div>
     </div>
-    <div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <a href="{% url 'training:reports_hub' %}?report_type=placement_exams&all_dates=1" class="btn btn-primary fw-bold px-3 py-2 rounded-3 shadow-sm d-inline-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-spreadsheet-fill"></i>
+            <span>عرض في التقارير</span>
+        </a>
+        <a href="{% url 'training:results_center' %}?tab=archive&archive_record_type=placement" class="btn btn-outline-success fw-bold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2">
+            <i class="bi bi-award-fill"></i>
+            <span>سجل النتائج</span>
+        </a>
         <a href="{% url 'training:placement_results_sheet' exam.id %}" target="_blank" class="btn btn-warning text-dark fw-bold px-3 py-2 rounded-3 shadow-sm d-inline-flex align-items-center gap-2">
             <i class="bi bi-printer-fill"></i>
             <span>طباعة كشف النتيجة المعتمد</span>
@@ -373,7 +381,9 @@
                 <tbody id="placementGradesTableBody">
                     {% for t in all_trainees %}
                     <tr class="student-row" id="row_{{ t.military_number }}" data-category="{{ t.category }}"
+                        data-candidate-id="{{ t.candidate_id|default:'' }}"
                         data-num="{{ t.military_number }}" data-rank="{{ t.rank }}" data-name="{{ t.name }}"
+                        data-attendance="{% if t.attendance_status == 'absent' %}absent{% else %}present{% endif %}"
                         data-search="{{ t.name }} {{ t.military_number }} {{ t.rank }} {{ t.unit }}"
                         data-prev-status="{{ t.prev_status }}" data-action="{{ t.action }}"
                         data-prev-total="{{ t.prev_total|default:'' }}"
@@ -473,7 +483,7 @@
                                 <div class="form-check form-check-inline m-0">
                                     <input class="form-check-input action-radio" type="radio"
                                         name="action_{{ t.military_number }}" id="act_retake_{{ t.military_number }}"
-                                        value="retake" {% if t.action == 'retake' %}checked{% endif %}
+                                        value="retake" {% if t.action == 'retake' or t.action == 'exam' %}checked{% endif %}
                                         onchange="onStudentActionChange('{{ t.military_number }}', 'retake')"
                                         {% if not can_edit_scores %}disabled{% endif %}>
                                     <label class="form-check-label small fw-semibold text-primary"
@@ -504,9 +514,9 @@
                                     class="form-control grade-input theory-input mx-auto" min="0"
                                     max="{{ exam.theory_max_grade|default:60 }}" step="any"
                                     data-max="{{ exam.theory_max_grade|default:60 }}" placeholder="-"
-                                    value="{% if t.action != 'retain' and t.current_theory is not None %}{{ t.current_theory|unlocalize }}{% endif %}"
+                                    value="{% if t.attendance_status == 'absent' and t.action != 'retain' %}0{% elif t.action != 'retain' and t.current_theory is not None %}{{ t.current_theory|unlocalize }}{% endif %}"
                                     oninput="recalculateStudentRow('{{ t.military_number }}')" {% if t.action == 'retain' %}style="display: none;" {% endif %}
-                                    {% if not can_edit_scores %}disabled{% endif %}>
+                                    {% if not can_edit_scores or t.attendance_status == 'absent' and t.action != 'retain' %}disabled{% endif %}>
                                 <div class="adopted-display-theory" {% if t.action != 'retain' %}style="display: none;"
                                     {% endif %}>
                                     <span class="adopted-grade-box" title="تم اعتماد درجة النظري من النتيجة السابقة">
@@ -524,9 +534,9 @@
                                     class="form-control grade-input practical-input mx-auto" min="0"
                                     max="{{ exam.practical_max_grade|default:40 }}" step="any"
                                     data-max="{{ exam.practical_max_grade|default:40 }}" placeholder="-"
-                                    value="{% if t.action != 'retain' and t.current_practical is not None %}{{ t.current_practical|unlocalize }}{% endif %}"
+                                    value="{% if t.attendance_status == 'absent' and t.action != 'retain' %}0{% elif t.action != 'retain' and t.current_practical is not None %}{{ t.current_practical|unlocalize }}{% endif %}"
                                     oninput="recalculateStudentRow('{{ t.military_number }}')" {% if t.action == 'retain' %}style="display: none;" {% endif %}
-                                    {% if not can_edit_scores %}disabled{% endif %}>
+                                    {% if not can_edit_scores or t.attendance_status == 'absent' and t.action != 'retain' %}disabled{% endif %}>
                                 <div class="adopted-display-practical" {% if t.action != 'retain' %}style="display: none;" {% endif %}>
                                     <span class="adopted-grade-box" title="تم اعتماد درجة العملي من النتيجة السابقة">
                                         <i class="bi bi-check-lg"></i>
@@ -645,7 +655,7 @@
                 {% endif %}
                 {% else %}
                 {% if can_save_scores %}
-                <button type="button"
+                <button type="button" id="btnSaveDraftPlacementGrades"
                     class="btn btn-outline-primary fw-bold px-3 py-2 rounded-3 d-inline-flex align-items-center gap-2"
                     onclick="saveGradesBackend(false)">
                     <i class="bi bi-file-earmark-arrow-down"></i>
@@ -684,13 +694,13 @@
                 <h6 class="fw-bold text-dark mb-2" id="saveModalMessage">
                     تم رصد وتحديث درجات امتحان تحديد المستوى بنجاح.
                 </h6>
-                <p class="text-muted small mb-0">
-                    هذه شاشة تجريبية (UI Mockup) توضح اكتمال تدفق الرصد واحتساب النسب والتقديرات وفق ضوابط المشروع.
+                <p class="text-muted small mb-0" id="saveModalSubMessage">
+                    تم حفظ التغييرات مباشرة في قاعدة البيانات.
                 </p>
             </div>
             <div class="modal-footer bg-light py-2 px-4 justify-content-center">
                 <button type="button" class="btn btn-success fw-bold px-4 rounded-3" data-bs-dismiss="modal">
-                    تم، متابعة المعاينة
+                    تم، متابعة
                 </button>
             </div>
         </div>
@@ -704,8 +714,9 @@
     function checkExamHoldingConfirmed() {
         let isHoldingConfirmed = {{ is_confirmed|yesno:"true,false" }};
         let isApproved = {{ is_approved|yesno:"true,false" }};
+        const hasServerOrder = {{ order|yesno:"true,false" }};
 
-        if (CURRENT_LOADED_EXAM) {
+        if (!hasServerOrder && CURRENT_LOADED_EXAM) {
             if (CURRENT_LOADED_EXAM.status === 'approved' || CURRENT_LOADED_EXAM.is_results_approved) {
                 isApproved = true;
                 isHoldingConfirmed = true;
@@ -1476,14 +1487,14 @@
     // البحث السريع بالاسم أو النمرة
     function filterGradesTable() {
         const searchInput = document.getElementById('gradeSearchInput');
-        const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        const query = (searchInput ? searchInput.value : '').trim();
         const rows = document.querySelectorAll('.student-row');
 
         rows.forEach(row => {
             const rowCat = row.getAttribute('data-category');
-            const searchData = (row.getAttribute('data-search') || '').toLowerCase();
+            const searchData = row.getAttribute('data-search') || '';
             const matchesCat = (currentGradeCat === 'all' || rowCat === currentGradeCat);
-            const matchesQuery = query === '' || searchData.includes(query);
+            const matchesQuery = window.SmartSearch ? window.SmartSearch.matches(searchData, query) : (query === '' || searchData.toLowerCase().includes(query.toLowerCase()));
 
             if (matchesCat && matchesQuery) {
                 row.style.display = '';
@@ -1493,8 +1504,13 @@
         });
     }
 
+    let isSavingPlacementGrades = false;
+    const CAN_SAVE_SCORES = {{ can_save_scores|yesno:"true,false" }};
+    const CAN_APPROVE_SCORES = {{ can_approve_scores|yesno:"true,false" }};
+
     // دالة إرسال الدرجات وحفظها في قاعدة البيانات مباشرة عبر الخادم
     function saveGradesBackend(isApproval) {
+        if (isSavingPlacementGrades) return false;
         if (isApproval) {
             // منع الاعتماد إذا كانت هناك درجات ناقصة لأي ممتحن حاضر
             const compResult = checkExamGradesCompletion();
@@ -1522,9 +1538,10 @@
 
         document.querySelectorAll('.student-row').forEach(row => {
             if (hasValidationError) return;
+            const candidateId = row.getAttribute('data-candidate-id') || null;
             const militaryNum = row.getAttribute('data-num');
             const attendance = row.getAttribute('data-attendance') || 'present';
-            const action = row.getAttribute('data-action') || 'retake';
+            const action = row.getAttribute('data-action') || 'exam';
             const prevStatus = row.getAttribute('data-prev-status');
 
             const theoryInput = row.querySelector('.theory-input');
@@ -1571,6 +1588,7 @@
             }
 
             grades.push({
+                candidate_id: candidateId,
                 military_number: militaryNum,
                 attendance_status: attendance,
                 action_type: action,
@@ -1586,7 +1604,12 @@
             return false;
         }
 
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+        const draftBtn = document.getElementById('btnSaveDraftPlacementGrades');
+        const submitBtn = document.getElementById('btnSubmitPlacementGrades');
+        isSavingPlacementGrades = true;
+        if (draftBtn) draftBtn.disabled = true;
+        if (submitBtn) submitBtn.disabled = true;
 
         fetch(window.location.href, {
             method: 'POST',
@@ -1596,19 +1619,26 @@
                 'X-Requested-With': 'XMLHttpRequest'
             },
             body: JSON.stringify({
+                action: isApproval ? 'approve' : 'save',
                 is_approval: Boolean(isApproval),
                 grades: grades
             })
         })
-        .then(response => response.json())
-        .then(data => {
-            if (!data.success) {
-                const errStr = data.errors ? data.errors.join('\n') : (data.message || 'حدث خطأ أثناء حفظ الدرجات.');
+        .then(async response => {
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (e) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            if (!response.ok || !data.success) {
+                const errStr = data.errors ? data.errors.join('\n') : (data.error || data.message || `حدث خطأ أثناء حفظ الدرجات (رمز: ${response.status}).`);
                 alert('تعذر حفظ الدرجات:\n' + errStr);
                 return;
             }
 
             saveCurrentGradesToStorage();
+            recalculateAllRows();
 
             if (isApproval) {
                 enableExtractResultButton();
@@ -1626,6 +1656,10 @@
                                     <i class="bi bi-shield-lock-fill me-1"></i> أصبحت النتائج معتمدة ومقفلة رسمياً، وتم نقل الامتحان إلى سجل النتائج.
                                 </span>
                                 <div class="d-flex flex-wrap justify-content-center gap-2">
+                                    <a href="{% url 'training:reports_hub' %}?report_type=placement_exams&all_dates=1" class="btn btn-success fw-bold px-3 py-2 rounded-2 shadow-sm d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-file-earmark-spreadsheet-fill"></i>
+                                        <span>عرض في التقارير الشاملة</span>
+                                    </a>
                                     <a href="{% url 'training:results_center' %}?tab=archive&archive_record_type=placement" class="btn btn-primary fw-bold px-3 py-2 rounded-2 shadow-sm d-inline-flex align-items-center gap-1">
                                         <i class="bi bi-award-fill"></i>
                                         <span>الانتقال لواجهة النتيجة (السجل التاريخي)</span>
@@ -1667,6 +1701,11 @@
         .catch(err => {
             console.error('Save grades error:', err);
             alert('حدث خطأ في الاتصال بالخادم أثناء حفظ الدرجات.');
+        })
+        .finally(() => {
+            isSavingPlacementGrades = false;
+            if (draftBtn) draftBtn.disabled = false;
+            if (submitBtn) submitBtn.disabled = false;
         });
 
         return true;
@@ -1892,7 +1931,13 @@
 
     function handleFormSubmit(e) {
         e.preventDefault();
-        return saveGradesBackend(true);
+        if (CAN_APPROVE_SCORES) {
+            return saveGradesBackend(true);
+        }
+        if (CAN_SAVE_SCORES) {
+            return saveGradesBackend(false);
+        }
+        return false;
     }
 
     // تهيئة الصفحة عند التحميل

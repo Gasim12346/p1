@@ -58,6 +58,57 @@
         box-shadow: 0 4px 14px rgba(217, 119, 6, 0.18);
         border-right: 5px solid #d97706;
     }
+
+    .smart-course-search-wrap {
+        position: relative;
+        margin-bottom: 0.9rem;
+    }
+    .smart-course-search-wrap .form-control {
+        border-radius: 12px;
+        border: 1.5px solid #cbd5e1;
+        padding-right: 2.5rem;
+        padding-left: 2.4rem;
+        background-color: #f8fafc;
+        transition: all 0.2s ease;
+        font-size: 0.92rem;
+    }
+    .smart-course-search-wrap .form-control:focus {
+        background-color: #ffffff;
+        border-color: #f59e0b;
+        box-shadow: 0 0 0 0.2rem rgba(245, 158, 11, 0.18);
+    }
+    .smart-course-search-icon {
+        position: absolute;
+        right: 0.85rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #64748b;
+        pointer-events: none;
+    }
+    .smart-course-search-clear {
+        position: absolute;
+        left: 0.55rem;
+        top: 50%;
+        transform: translateY(-50%);
+        border: none;
+        background: transparent;
+        color: #94a3b8;
+        padding: 0.2rem 0.35rem;
+        line-height: 1;
+        border-radius: 50%;
+        display: none;
+    }
+    .smart-course-search-clear:hover {
+        color: #dc2626;
+        background: #fee2e2;
+    }
+    mark.course-search-mark {
+        background-color: #fef08a;
+        color: #1e293b;
+        padding: 0 2px;
+        border-radius: 3px;
+        font-weight: 700;
+    }
 </style>
 {% endblock %}
 
@@ -156,6 +207,35 @@
                 {% endif %}
             </div>
             <div class="card-body p-3">
+                <!-- Smart Course Search Bar (Name or Number) -->
+                <div class="smart-course-search-wrap">
+                    <i class="bi bi-search smart-course-search-icon"></i>
+                    <input type="text"
+                           id="courseSmartSearchInput"
+                           class="form-control"
+                           value="{{ initial_search_query|default:'' }}"
+                           placeholder="بحث ذكي عن دورة بالاسم أو الرقم (مثال: حاسوب، GUIDE-005، 22)..."
+                           autocomplete="off"
+                           aria-label="بحث ذكي عن الدورات بالاسم أو الرقم">
+                    <button type="button"
+                            id="clearCourseSmartSearch"
+                            class="smart-course-search-clear"
+                            title="مسح البحث">
+                        <i class="bi bi-x-circle-fill"></i>
+                    </button>
+                </div>
+
+                <div id="smartCourseSearchMeta" class="d-none justify-content-between align-items-center mb-2 px-1">
+                    <small class="text-muted fw-bold" id="smartCourseSearchCount"></small>
+                    <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                        <input class="form-check-input m-0" type="checkbox" id="courseSearchAllCategories" checked>
+                        <label class="form-check-label small text-muted" for="courseSearchAllCategories" style="cursor: pointer;">كل التصنيفات</label>
+                    </div>
+                </div>
+
+                <div id="smartCourseSearchResults" class="d-none"></div>
+
+                <div id="defaultCoursesList">
                 {% for course in courses %}
                     <div class="course-card-item {% if selected_course.id == course.id %}active{% endif %}">
                         <a href="?category_id={{ selected_category.id }}&course_id={{ course.id }}" class="text-decoration-none text-dark d-block">
@@ -212,6 +292,7 @@
                         {% endif %}
                     </div>
                 {% endfor %}
+                </div>
             </div>
         </div>
     </div>
@@ -503,6 +584,233 @@
     // تصفية قائمة الدورات المرتبطة (المتطلب الأساسي) لتطابق تصنيف الدورة المختار فقط
     const PREREQ_COURSES_BY_CAT = JSON.parse('{{ prereq_courses_by_cat_json|default:"{}"|escapejs }}');
 
+    // بيانات البحث الذكي الشامل للدورات (بالاسم أو الرقم عبر كل التصنيفات)
+    const ALL_CATALOG_COURSES = JSON.parse('{{ all_courses_search_json|default:"[]"|escapejs }}');
+    const SELECTED_CATEGORY_ID = '{{ selected_category.id|default:"" }}';
+    const SELECTED_COURSE_ID = '{{ selected_course.id|default:"" }}';
+    const CAN_EDIT_COURSE = {% if user_perms.courses.edit %}true{% else %}false{% endif %};
+    const CAN_DELETE_COURSE = {% if user_perms.courses.delete %}true{% else %}false{% endif %};
+
+    function normalizeSmartCourseText(text) {
+        if (!text) return '';
+        return String(text)
+            .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+            .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0))
+            .toLowerCase()
+            .replace(/[إأآا]/g, 'ا')
+            .replace(/ة/g, 'ه')
+            .replace(/ى/g, 'ي')
+            .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+            .trim();
+    }
+
+    function escapeCourseHtml(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function highlightCourseMatch(text, rawQuery) {
+        const safeText = escapeCourseHtml(text || '');
+        const tokens = (rawQuery || '').trim().split(/\s+/).filter(Boolean);
+        if (!tokens.length || !safeText) return safeText;
+
+        const normText = normalizeSmartCourseText(text);
+        const ranges = [];
+        tokens.forEach(tok => {
+            const normTok = normalizeSmartCourseText(tok);
+            if (!normTok) return;
+            let idx = normText.indexOf(normTok);
+            while (idx !== -1) {
+                ranges.push([idx, idx + normTok.length]);
+                idx = normText.indexOf(normTok, idx + normTok.length);
+            }
+        });
+        if (!ranges.length) return safeText;
+
+        // Merge overlapping ranges on original text when lengths align; fallback to direct regex if lengths differ
+        if (normText.length !== String(text).length) {
+            return safeText;
+        }
+        ranges.sort((a, b) => a[0] - b[0]);
+        const merged = [ranges[0]];
+        for (let i = 1; i < ranges.length; i++) {
+            const last = merged[merged.length - 1];
+            if (ranges[i][0] <= last[1]) {
+                last[1] = Math.max(last[1], ranges[i][1]);
+            } else {
+                merged.push(ranges[i]);
+            }
+        }
+        const raw = String(text);
+        let out = '';
+        let pos = 0;
+        merged.forEach(([start, end]) => {
+            out += escapeCourseHtml(raw.slice(pos, start));
+            out += `<mark class="course-search-mark">${escapeCourseHtml(raw.slice(start, end))}</mark>`;
+            pos = end;
+        });
+        out += escapeCourseHtml(raw.slice(pos));
+        return out;
+    }
+
+    function scoreCourseMatch(course, normQuery, queryWords) {
+        const normNum = normalizeSmartCourseText(course.course_number);
+        const normName = normalizeSmartCourseText(course.name);
+        const normPrereq = normalizeSmartCourseText(course.prerequisite_name);
+        const normDesc = normalizeSmartCourseText(course.description);
+        const normCat = normalizeSmartCourseText(course.category_name);
+        const combined = `${normNum} ${normName} ${normPrereq} ${normDesc} ${normCat}`;
+
+        if (!queryWords.every(w => combined.includes(w))) {
+            return -1;
+        }
+        if (normNum && normNum === normQuery) return 100;
+        if (normNum && normNum.startsWith(normQuery)) return 85;
+        if (normNum && normNum.includes(normQuery)) return 70;
+        if (normName === normQuery) return 65;
+        if (normName.startsWith(normQuery)) return 55;
+        if (queryWords.every(w => normName.includes(w))) return 45;
+        if (queryWords.every(w => (normNum + ' ' + normName).includes(w))) return 35;
+        return 20;
+    }
+
+    let currentTopMatchedCourseUrl = '';
+
+    function renderSmartCourseResults() {
+        const input = document.getElementById('courseSmartSearchInput');
+        const clearBtn = document.getElementById('clearCourseSmartSearch');
+        const metaBox = document.getElementById('smartCourseSearchMeta');
+        const countEl = document.getElementById('smartCourseSearchCount');
+        const resultsBox = document.getElementById('smartCourseSearchResults');
+        const defaultList = document.getElementById('defaultCoursesList');
+        const allCatsToggle = document.getElementById('courseSearchAllCategories');
+        if (!input || !resultsBox || !defaultList) return;
+
+        const rawQuery = input.value || '';
+        const normQuery = normalizeSmartCourseText(rawQuery);
+        const queryWords = normQuery.split(/\s+/).filter(Boolean);
+
+        if (clearBtn) {
+            clearBtn.style.display = rawQuery.trim() ? 'block' : 'none';
+        }
+
+        if (queryWords.length === 0) {
+            currentTopMatchedCourseUrl = '';
+            resultsBox.classList.add('d-none');
+            resultsBox.innerHTML = '';
+            if (metaBox) metaBox.classList.replace('d-flex', 'd-none');
+            defaultList.classList.remove('d-none');
+            return;
+        }
+
+        const searchAllCats = allCatsToggle ? allCatsToggle.checked : true;
+        const pool = searchAllCats || !SELECTED_CATEGORY_ID
+            ? ALL_CATALOG_COURSES
+            : ALL_CATALOG_COURSES.filter(c => String(c.category_id) === String(SELECTED_CATEGORY_ID));
+
+        const matched = [];
+        pool.forEach(course => {
+            const score = scoreCourseMatch(course, normQuery, queryWords);
+            if (score >= 0) {
+                matched.push({ course, score });
+            }
+        });
+        matched.sort((a, b) => b.score - a.score || a.course.name.localeCompare(b.course.name, 'ar'));
+
+        defaultList.classList.add('d-none');
+        resultsBox.classList.remove('d-none');
+        if (metaBox) metaBox.classList.replace('d-none', 'd-flex');
+        if (countEl) {
+            countEl.textContent = matched.length > 0
+                ? `نتائج البحث: ${matched.length} دورة`
+                : 'لا توجد نتائج مطابقة';
+        }
+
+        if (matched.length === 0) {
+            currentTopMatchedCourseUrl = '';
+            resultsBox.innerHTML = `
+                <div class="text-center py-4 text-muted">
+                    <i class="bi bi-search fs-2 opacity-50 d-block mb-2"></i>
+                    <p class="mb-1 small fw-bold">لم يتم العثور على دورة مطابقة لـ "${escapeCourseHtml(rawQuery.trim())}"</p>
+                    <small class="text-muted d-block">جرّب البحث باسم الدورة أو برقمها / رمزها (مثل GUIDE-005 أو 22).</small>
+                </div>
+            `;
+            return;
+        }
+
+        currentTopMatchedCourseUrl = `?category_id=${matched[0].course.category_id}&course_id=${matched[0].course.id}`;
+
+        let html = '';
+        matched.forEach(({ course }) => {
+            const isActive = String(course.id) === String(SELECTED_COURSE_ID);
+            const courseUrl = `?category_id=${course.category_id}&course_id=${course.id}`;
+            const numHtml = course.course_number
+                ? highlightCourseMatch(course.course_number, rawQuery)
+                : '---';
+            const nameHtml = highlightCourseMatch(course.name, rawQuery);
+
+            let prereqHtml = '';
+            if (course.prerequisite_name) {
+                prereqHtml = `
+                    <div class="mb-2">
+                        <span class="badge bg-info bg-opacity-10 text-primary border border-info border-opacity-25 rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                            <i class="bi bi-link-45deg"></i>
+                            <span>مرتبطة بدورة: ${escapeCourseHtml(course.prerequisite_name)}</span>
+                        </span>
+                    </div>
+                `;
+            }
+
+            let descHtml = '';
+            if (course.description) {
+                descHtml = `<p class="text-muted small mb-2 text-truncate">${escapeCourseHtml(course.description)}</p>`;
+            }
+
+            let actionsHtml = '';
+            if (CAN_EDIT_COURSE || CAN_DELETE_COURSE) {
+                actionsHtml = '<div class="btn-group btn-group-sm">';
+                if (CAN_EDIT_COURSE) {
+                    actionsHtml += `<a href="${escapeCourseHtml(course.edit_url)}" class="btn btn-outline-secondary py-0 px-2" title="تعديل الدورة"><i class="bi bi-pencil"></i></a>`;
+                }
+                if (CAN_DELETE_COURSE) {
+                    actionsHtml += `<a href="${escapeCourseHtml(course.delete_url)}" class="btn btn-outline-danger py-0 px-2" title="حذف الدورة"><i class="bi bi-trash"></i></a>`;
+                }
+                actionsHtml += '</div>';
+            }
+
+            html += `
+                <div class="course-card-item ${isActive ? 'active' : ''}">
+                    <a href="${courseUrl}" class="text-decoration-none text-dark d-block">
+                        <div class="d-flex justify-content-between align-items-start mb-2 gap-1 flex-wrap">
+                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                <span class="badge bg-dark bg-opacity-10 text-dark font-monospace px-2 py-1 rounded">${numHtml}</span>
+                                <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1 rounded-pill" style="font-size: 0.72rem;">${escapeCourseHtml(course.category_name)}</span>
+                            </div>
+                            <span class="badge bg-warning bg-opacity-20 text-dark fw-bold px-2 py-1 rounded-pill">
+                                ${course.subjects_count} مواد
+                            </span>
+                        </div>
+                        <h6 class="fw-bold text-dark mb-1">${nameHtml}</h6>
+                        ${prereqHtml}
+                        ${descHtml}
+                    </a>
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2">
+                        <small class="text-muted">
+                            <i class="bi bi-clock-history me-1"></i> ${course.total_hours} ساعة تدريبية
+                        </small>
+                        ${actionsHtml}
+                    </div>
+                </div>
+            `;
+        });
+        resultsBox.innerHTML = html;
+    }
+
     function filterCoursePrerequisitesByCategory() {
         const modal = document.getElementById('addCourseModal');
         if (!modal) return;
@@ -539,6 +847,36 @@
 
     // Smooth auto-scroll for mobile devices when category or course is selected
     document.addEventListener('DOMContentLoaded', function() {
+        const searchInput = document.getElementById('courseSmartSearchInput');
+        const clearBtn = document.getElementById('clearCourseSmartSearch');
+        const allCatsToggle = document.getElementById('courseSearchAllCategories');
+
+        if (searchInput) {
+            searchInput.addEventListener('input', renderSmartCourseResults);
+            searchInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    searchInput.value = '';
+                    renderSmartCourseResults();
+                } else if (e.key === 'Enter' && currentTopMatchedCourseUrl) {
+                    e.preventDefault();
+                    window.location.href = currentTopMatchedCourseUrl;
+                }
+            });
+            if (searchInput.value.trim()) {
+                renderSmartCourseResults();
+            }
+        }
+        if (clearBtn && searchInput) {
+            clearBtn.addEventListener('click', function() {
+                searchInput.value = '';
+                renderSmartCourseResults();
+                searchInput.focus();
+            });
+        }
+        if (allCatsToggle) {
+            allCatsToggle.addEventListener('change', renderSmartCourseResults);
+        }
+
         const addCourseModal = document.getElementById('addCourseModal');
         if (addCourseModal) {
             const catSelect = addCourseModal.querySelector('select[name="category"]');

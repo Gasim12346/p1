@@ -24,8 +24,10 @@
                     <span>النمرة: <strong class="font-monospace">{{ trainee.military_number }}</strong></span>
                     {% if trainee.batch %}<span class="mx-2">•</span><span>الدفعة: <strong class="badge bg-white text-primary rounded-pill px-2">دفعة {{ trainee.batch }}</strong></span>{% endif %}
                     {% if trainee.phone %}<span class="mx-2">•</span><span>الهاتف: <strong class="font-monospace">{{ trainee.phone }}</strong></span>{% endif %}
+                    {% if trainee.category != 'civilian' %}
                     {% if trainee.unit %}<span class="mx-2">•</span><span>الوحدة: <strong>{{ trainee.unit }}</strong></span>{% endif %}
                     {% if trainee.force %}<span class="mx-2">•</span><span>القوة: <strong>{{ trainee.force }}</strong></span>{% endif %}
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -35,6 +37,8 @@
                 <span class="badge badge-officer fs-6 px-3 py-2 rounded-pill">ضباط</span>
             {% elif trainee.category == 'nco' %}
                 <span class="badge badge-nco fs-6 px-3 py-2 rounded-pill">ضباط صف</span>
+            {% elif trainee.category == 'soldier' %}
+                <span class="badge badge-soldier fs-6 px-3 py-2 rounded-pill">جنود</span>
             {% else %}
                 <span class="badge badge-civilian fs-6 px-3 py-2 rounded-pill">مدنيين</span>
             {% endif %}
@@ -180,6 +184,94 @@
         </table>
     </div>
 </div>
+
+{% if placement_attempts %}
+<!-- Historical Placement Exams & Results Table -->
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-5">
+    <div class="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h5 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                <i class="bi bi-award-fill text-primary"></i>
+                امتحانات تحديد المستوى المعتمدة وسجل النتائج
+            </h5>
+            <div class="small text-muted mt-1">كافة محاولات ونتائج امتحانات تحديد المستوى المعتمدة رسمياً للدارس.</div>
+        </div>
+        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-3 py-2 fs-6 rounded-pill">
+            إجمالي الامتحانات: {{ placement_attempts|length }}
+        </span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 text-nowrap">
+            <thead class="table-light">
+                <tr class="text-muted small">
+                    <th class="text-center" style="width: 50px;">#</th>
+                    <th>كود الطلب / الأمر</th>
+                    <th>المادة الامتحانية</th>
+                    <th class="text-center">تاريخ الانعقاد</th>
+                    <th class="text-center">المجموع الكلي</th>
+                    <th class="text-center">النسبة المئوية</th>
+                    <th class="text-center">التقدير العام</th>
+                    <th class="text-center">النتيجة</th>
+                    <th class="text-center">كشف النتيجة</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cand in placement_attempts %}
+                    <tr>
+                        <td class="text-center text-muted fw-bold">{{ forloop.counter }}</td>
+                        <td>
+                            <strong class="text-dark">{{ cand.order.order_code|default:cand.order.id }}</strong>
+                            <div class="small text-muted">{{ cand.order.source_entity|default:"" }}</div>
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary-subtle text-secondary px-2 py-1">{{ cand.order.subject_name|default:"حاسوب" }}</span>
+                        </td>
+                        <td class="text-center text-muted">
+                            {{ cand.order.exam_date|date:"Y-m-d"|default:"---" }}
+                        </td>
+                        <td class="text-center font-monospace">
+                            {% if cand.total_score is not None %}
+                                {{ cand.total_score }} / {{ cand.order.total_max_score }}
+                            {% else %}
+                                <span class="text-muted">---</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center font-monospace fw-bold {% if cand.is_passed %}text-success{% else %}text-danger{% endif %}">
+                            {% if cand.percentage is not None %}
+                                {{ cand.percentage }}%
+                            {% else %}
+                                <span class="text-muted">---</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if cand.grade_label %}
+                                <span class="badge {% if cand.is_passed %}bg-success-subtle text-success border border-success-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %} px-2 py-1">
+                                    {{ cand.grade_label }}
+                                </span>
+                            {% else %}
+                                <span class="text-muted">---</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            {% if cand.is_passed %}
+                                <span class="badge bg-success px-2 py-1"><i class="bi bi-check-circle me-1"></i>ناجح</span>
+                            {% else %}
+                                <span class="badge bg-danger px-2 py-1"><i class="bi bi-x-circle me-1"></i>راسب</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <a href="{% url 'training:placement_results_sheet' cand.order.id %}" target="_blank" class="btn btn-sm btn-outline-success fw-bold px-3 py-1 rounded-2" title="عرض وطباعة كشف النتيجة المعتمد">
+                                <i class="bi bi-printer-fill me-1"></i>كشف النتيجة
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
 
 <!-- Modal: خيارات إصدار الشهادات للدارس -->
 <div class="modal fade" id="certChoiceModal" tabindex="-1" aria-labelledby="certChoiceModalLabel" aria-hidden="true">

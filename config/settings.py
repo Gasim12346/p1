@@ -4,6 +4,7 @@ Django settings for config project.
 
 from pathlib import Path
 import os
+import sys
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -67,6 +68,7 @@ MIDDLEWARE.extend([
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'training.middleware.InstituteMiddleware',
+    'training.middleware.ForcePasswordChangeMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ])
@@ -106,6 +108,8 @@ if DB_TYPE == 'postgresql' or DB_TYPE == 'postgres':
             'PASSWORD': os.getenv('DB_PASSWORD', 'Game3d'),
             'HOST': os.getenv('DB_HOST', 'localhost'),
             'PORT': os.getenv('DB_PORT', '5432'),
+            'CONN_MAX_AGE': 600,
+            'CONN_HEALTH_CHECKS': True,
         }
     }
 else:
@@ -113,6 +117,30 @@ else:
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db.sqlite3',
+            'CONN_MAX_AGE': 60,
+            'OPTIONS': {
+                'timeout': 20,
+            },
+        }
+    }
+
+# ذاكرة التخزين المؤقت المحلية السريعة (مشتركة بين خيوط خادم Waitress)
+# أثناء تشغيل الاختبارات نستخدم DummyCache لمنع تسرب كائنات ملغاة بين معاملات TestCase
+if 'test' in sys.argv:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'pro1-local-cache',
+            'TIMEOUT': 300,
+            'OPTIONS': {
+                'MAX_ENTRIES': 5000,
+            },
         }
     }
 
@@ -154,6 +182,9 @@ STORAGES = {
     },
 }
 
+# السماح للمتصفحات بتخزين الملفات الثابتة مؤقتاً لمدة 24 ساعة لتسريع التصفح على الشبكة المحلية
+WHITENOISE_MAX_AGE = 86400
+
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
@@ -171,10 +202,11 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = True
 
-# سياسة انقضاء الجلسة عند عدم النشاط (في بيئة التطوير تبقى الجلسة 30 يوماً ولا تنتهي بإغلاق المتصفح)
+# سياسة الجلسات: استخدام cached_db لتقليل استعلامات قاعدة البيانات وعدم الحفظ مع كل طلب
+SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30 if DEBUG else 28800
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False if DEBUG else True
-SESSION_SAVE_EVERY_REQUEST = True
+SESSION_SAVE_EVERY_REQUEST = False
 
 # =====================================================================
 # سجلات النظام المركزية وتتبع الأعطال (System & Security Logging)

@@ -12,6 +12,8 @@ FILE_SIGNATURES = {
     'png': b'\x89PNG\r\n\x1a\n',
     'jpg': b'\xff\xd8\xff',
     'jpeg': b'\xff\xd8\xff',
+    'gif': b'GIF8',
+    'webp': b'RIFF',
 }
 
 

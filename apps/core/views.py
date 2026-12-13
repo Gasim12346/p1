@@ -9,7 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.csrf import csrf_exempt
@@ -31,13 +31,18 @@ from training.models import (
     CourseSession, CourseEnrollment, TraineeSubjectGrade, DisciplineInfraction,
     CertificateSettings, MovementOrderSettings, SystemSettings, UserProfile, UserRole,
     has_trainee_passed_course,
-    ActivityLog, ActivityAction, ActivityCategory, log_activity
+    ActivityLog, ActivityAction, ActivityCategory, log_activity,
+    LookupGroupType, LookupMaster, LookupDetail
+)
+from apps.core.lookups import (
+    ensure_default_lookups, get_active_lookups_dict, get_detail_usage_count
 )
 from training.forms import (
     InstructorForm, TraineeForm, CourseForm, SubjectForm, CourseSessionForm,
     UserLoginForm, CourseCategoryForm, CertificateSettingsForm,
     MovementOrderSettingsForm, OFFICER_RANKS,
-    SystemSettingsForm, UserCreateForm, UserEditForm, AdminLoginForm
+    SystemSettingsForm, UserCreateForm, UserEditForm, AdminLoginForm,
+    ForcePasswordChangeForm
 )
 from apps.reports.reports import (
     get_report_data, export_report_to_excel, get_default_date_range, get_sessions_subjects_summary
@@ -110,6 +115,14 @@ def login_view(request):
                     target_model="User",
                     target_id=user.id
                 )
+
+                profile = getattr(user, 'profile', None)
+                if profile and profile.must_change_password:
+                    messages.warning(request, 'يرجى تغيير كلمة المرور المؤقتة الخاصة بك قبل متابعة استخدام النظام.')
+                    change_url = reverse('training:force_password_change')
+                    if redirect_to:
+                        return redirect(f"{change_url}?next={quote(redirect_to)}")
+                    return redirect(change_url)
                 
                 # توجيه السوبر أدمن
                 if is_super_admin_user(user):
@@ -170,6 +183,69 @@ def logout_view(request):
     return redirect('training:login')
 
 
+@login_required
+def force_password_change_view(request):
+    """نافذة تغيير كلمة المرور الإلزامي عند تسجيل الدخول الأول"""
+    profile = getattr(request.user, 'profile', None)
+    if not profile or not profile.must_change_password:
+        if is_super_admin_user(request.user) and not request.session.get('active_institute_id'):
+            return redirect('training:super_admin_dashboard')
+        if is_admin_user(request.user):
+            return redirect('training:admin_dashboard')
+        return redirect('training:home')
+
+    redirect_to = request.GET.get('next', request.POST.get('next', '')).strip()
+    is_safe_redirect = bool(
+        redirect_to and url_has_allowed_host_and_scheme(
+            url=redirect_to,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure()
+        )
+    )
+    if not is_safe_redirect:
+        redirect_to = ''
+
+    if request.method == 'POST':
+        form = ForcePasswordChangeForm(request.user, request.POST)
+        if form.is_valid():
+            new_password = form.cleaned_data['new_password']
+            request.user.set_password(new_password)
+            request.user.save(update_fields=['password'])
+            update_session_auth_hash(request, request.user)
+
+            profile.must_change_password = False
+            profile.save(update_fields=['must_change_password'])
+
+            log_activity(
+                request=request,
+                action_type=ActivityAction.UPDATE,
+                action_category=ActivityCategory.AUTH,
+                description=f"قام المستخدم '{request.user.username}' بتغيير كلمة المرور الإلزامية عند الدخول الأول بنجاح",
+                target_model="User",
+                target_id=request.user.id
+            )
+
+            messages.success(request, 'تم تغيير كلمة المرور بنجاح! يمكنك الآن استخدام النظام بأمان.')
+            if is_super_admin_user(request.user) and not request.session.get('active_institute_id'):
+                if redirect_to and not redirect_to.startswith('/super-admin/login'):
+                    return redirect(redirect_to)
+                return redirect('training:super_admin_dashboard')
+            if is_admin_user(request.user):
+                if redirect_to and redirect_to.startswith('/admin-portal/'):
+                    return redirect(redirect_to)
+                return redirect('training:admin_dashboard')
+            if redirect_to and not redirect_to.startswith('/admin-portal/'):
+                return redirect(redirect_to)
+            return redirect('training:home')
+    else:
+        form = ForcePasswordChangeForm(request.user)
+
+    return render(request, 'auth/force_password_change.html', {
+        'form': form,
+        'next': redirect_to,
+    })
+
+
 # =====================================================================
 # القسم 7: بوابة القيادة والأدمن المنفصلة (Dedicated Admin Portal)
 # =====================================================================
@@ -192,6 +268,7 @@ def admin_dashboard_view(request):
     trainees_total = Trainee.objects.count()
     trainees_officers = Trainee.objects.filter(category=TraineeCategory.OFFICER).count()
     trainees_ncos = Trainee.objects.filter(category=TraineeCategory.NCO).count()
+    trainees_soldiers = Trainee.objects.filter(category=TraineeCategory.SOLDIER).count()
     trainees_civilians = Trainee.objects.filter(category=TraineeCategory.CIVILIAN).count()
 
     courses_total = Course.objects.filter(institute=request.institute).count() if request.institute else Course.objects.count()
@@ -448,6 +525,7 @@ def admin_dashboard_view(request):
         'trainees_total': trainees_total,
         'trainees_officers': trainees_officers,
         'trainees_ncos': trainees_ncos,
+        'trainees_soldiers': trainees_soldiers,
         'trainees_civilians': trainees_civilians,
         'courses_total': courses_total,
         'categories_total': categories_total,
@@ -630,6 +708,7 @@ def user_create_view(request):
                 user.is_staff = False
             user.save(update_fields=['is_staff'])
 
+            profile.must_change_password = True
             profile.save()
 
             log_activity(
@@ -1282,6 +1361,13 @@ def super_admin_login_view(request):
                         target_model="User",
                         target_id=user.id
                     )
+                    profile = getattr(user, 'profile', None)
+                    if profile and profile.must_change_password:
+                        messages.warning(request, 'يرجى تغيير كلمة المرور المؤقتة الخاصة بك قبل متابعة استخدام النظام.')
+                        change_url = reverse('training:force_password_change')
+                        if redirect_to:
+                            return redirect(f"{change_url}?next={quote(redirect_to)}")
+                        return redirect(change_url)
                     messages.success(request, f'مرحباً بك {user.get_full_name() or user.username}، تم تسجيل دخولك بنجاح كمدير عام للمنظومة (سوبر أدمن).')
                     if redirect_to and not redirect_to.startswith('/super-admin/login'):
                         return redirect(redirect_to)
@@ -1592,6 +1678,7 @@ def super_admin_user_create_view(request):
         else:
             profile.sync_permissions_from_role()
 
+        profile.must_change_password = True
         profile.save()
 
         log_activity(
@@ -1752,6 +1839,310 @@ def super_admin_exit_switch_view(request):
     request.session.pop('active_institute_id', None)
     messages.info(request, 'تمت العودة بنجاح إلى لوحة تحكم السوبر أدمن المركزية.')
     return redirect('training:super_admin_dashboard')
+
+
+# =====================================================================
+# إدارة القوائم المرجعية (Master-Detail: القوات/الوحدات، الأغراض، الولايات/المدن)
+# =====================================================================
+
+def _can_manage_lookups(user):
+    """التحقق من صلاحية الأدمن في إدارة القوائم المرجعية."""
+    if not is_admin_user(user):
+        return False
+    return bool(
+        user.is_superuser
+        or has_permission(user, 'courses', 'add')
+        or has_permission(user, 'courses', 'edit')
+        or has_permission(user, 'settings', 'edit')
+    )
+
+
+def _parse_request_payload(request):
+    """قراءة بيانات الطلب سواءً بصيغة JSON أو POST عادي."""
+    if request.content_type and 'application/json' in request.content_type:
+        try:
+            return json.loads(request.body.decode('utf-8') or '{}')
+        except (ValueError, UnicodeDecodeError):
+            return {}
+    return request.POST
+
+
+@admin_access_required
+def api_lookup_masters_view(request):
+    """جلب العناصر الرئيسية (Master) لمجموعة محددة."""
+    group_type = (request.GET.get('group_type') or '').strip()
+    if group_type not in LookupGroupType.values:
+        return JsonResponse({'status': 'error', 'message': 'نوع المجموعة المرجعية غير صالح.'}, status=400)
+
+    inst = getattr(request, 'institute', None)
+    ensure_default_lookups(institute=inst, group_type=group_type)
+
+    masters_qs = (
+        LookupMaster.objects
+        .filter(institute=inst, group_type=group_type)
+        .annotate(
+            details_count=Count('details'),
+            active_details_count=Count('details', filter=Q(details__is_active=True)),
+        )
+        .order_by('sort_order', 'id')
+    )
+
+    masters_data = [
+        {
+            'id': m.id,
+            'name': m.name,
+            'is_active': m.is_active,
+            'sort_order': m.sort_order,
+            'details_count': m.details_count,
+            'active_details_count': m.active_details_count,
+        }
+        for m in masters_qs
+    ]
+    return JsonResponse({
+        'status': 'success',
+        'group_type': group_type,
+        'masters': masters_data,
+    })
+
+
+@admin_access_required
+def api_lookup_master_create_view(request):
+    """إضافة عنصر رئيسي (Master) جديد."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'طريقة الطلب غير مدعومة.'}, status=405)
+    if not _can_manage_lookups(request.user):
+        return JsonResponse({'status': 'error', 'message': 'عفواً، لا تملك صلاحية تعديل القوائم المرجعية.'}, status=403)
+
+    data = _parse_request_payload(request)
+    group_type = (data.get('group_type') or '').strip()
+    name = (data.get('name') or '').strip()
+
+    if group_type not in LookupGroupType.values:
+        return JsonResponse({'status': 'error', 'message': 'نوع المجموعة المرجعية غير صالح.'}, status=400)
+    if not name or len(name) > 200:
+        return JsonResponse({'status': 'error', 'message': 'يرجى إدخال اسم صحيح للعنصر الرئيسي (بحد أقصى 200 حرف).'}, status=400)
+
+    inst = getattr(request, 'institute', None)
+    if LookupMaster.objects.filter(institute=inst, group_type=group_type, name__iexact=name).exists():
+        return JsonResponse({'status': 'error', 'message': 'هذا العنصر الرئيسي مسجل بالفعل في هذه المجموعة.'}, status=400)
+
+    max_order = LookupMaster.objects.filter(institute=inst, group_type=group_type).aggregate(m=Max('sort_order'))['m'] or 0
+    master = LookupMaster.objects.create(
+        institute=inst,
+        group_type=group_type,
+        name=name,
+        is_active=True,
+        sort_order=max_order + 1,
+    )
+
+    log_activity(
+        request=request,
+        action_type=ActivityAction.CREATE,
+        action_category=ActivityCategory.COURSES,
+        description=f"إضافة عنصر مرجعي رئيسي ({master.get_group_type_display()}): {master.name}",
+        target_model="LookupMaster",
+        target_id=master.id,
+        institute=inst,
+    )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': f'تمت إضافة "{master.name}" بنجاح.',
+        'master': {
+            'id': master.id,
+            'name': master.name,
+            'is_active': master.is_active,
+            'sort_order': master.sort_order,
+            'details_count': 0,
+            'active_details_count': 0,
+        },
+    })
+
+
+@admin_access_required
+def api_lookup_details_view(request):
+    """جلب العناصر الفرعية (Detail) الخاصة بعنصر رئيسي محدد فقط."""
+    master_id = (request.GET.get('master_id') or '').strip()
+    if not master_id.isdigit():
+        return JsonResponse({'status': 'error', 'message': 'يرجى اختيار عنصر رئيسي أولاً.'}, status=400)
+
+    inst = getattr(request, 'institute', None)
+    master = get_object_or_404(LookupMaster, id=int(master_id), institute=inst)
+
+    details_qs = master.details.all().order_by('sort_order', 'id')
+    details_data = []
+    for d in details_qs:
+        details_data.append({
+            'id': d.id,
+            'master_id': master.id,
+            'name': d.name,
+            'is_active': d.is_active,
+            'sort_order': d.sort_order,
+            'usage_count': get_detail_usage_count(d),
+            'created_at': timezone.localtime(d.created_at).strftime('%Y-%m-%d %H:%M') if d.created_at else '',
+        })
+
+    return JsonResponse({
+        'status': 'success',
+        'master': {
+            'id': master.id,
+            'name': master.name,
+            'group_type': master.group_type,
+            'group_label': master.get_group_type_display(),
+            'is_active': master.is_active,
+        },
+        'details': details_data,
+    })
+
+
+@admin_access_required
+def api_lookup_detail_create_view(request):
+    """إضافة عنصر فرعي جديد وربطه تلقائياً بالعنصر الرئيسي المختار."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'طريقة الطلب غير مدعومة.'}, status=405)
+    if not _can_manage_lookups(request.user):
+        return JsonResponse({'status': 'error', 'message': 'عفواً، لا تملك صلاحية إضافة عناصر فرعية.'}, status=403)
+
+    data = _parse_request_payload(request)
+    master_id = str(data.get('master_id') or '').strip()
+    name = (data.get('name') or '').strip()
+
+    if not master_id.isdigit():
+        return JsonResponse({'status': 'error', 'message': 'يجب اختيار العنصر الرئيسي أولاً.'}, status=400)
+    if not name or len(name) > 250:
+        return JsonResponse({'status': 'error', 'message': 'يرجى إدخال اسم صحيح للعنصر الفرعي (بحد أقصى 250 حرفاً).'}, status=400)
+
+    inst = getattr(request, 'institute', None)
+    master = get_object_or_404(LookupMaster, id=int(master_id), institute=inst)
+
+    if master.details.filter(name__iexact=name).exists():
+        return JsonResponse({'status': 'error', 'message': f'العنصر "{name}" موجود بالفعل ضمن "{master.name}".'}, status=400)
+
+    max_order = master.details.aggregate(m=Max('sort_order'))['m'] or 0
+    detail = LookupDetail.objects.create(
+        master=master,
+        name=name,
+        is_active=True,
+        sort_order=max_order + 1,
+    )
+
+    log_activity(
+        request=request,
+        action_type=ActivityAction.CREATE,
+        action_category=ActivityCategory.COURSES,
+        description=f"إضافة عنصر فرعي ({detail.name}) تحت ({master.name})",
+        target_model="LookupDetail",
+        target_id=detail.id,
+        institute=inst,
+    )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': f'تمت إضافة "{detail.name}" وربطه تلقائياً بـ "{master.name}".',
+        'detail': {
+            'id': detail.id,
+            'master_id': master.id,
+            'name': detail.name,
+            'is_active': detail.is_active,
+            'sort_order': detail.sort_order,
+            'usage_count': 0,
+        },
+    })
+
+
+@admin_access_required
+def api_lookup_detail_update_view(request, detail_id):
+    """تعديل اسم عنصر فرعي قائم مع التحقق من الصلاحيات وعدم التكرار."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'طريقة الطلب غير مدعومة.'}, status=405)
+    if not _can_manage_lookups(request.user):
+        return JsonResponse({'status': 'error', 'message': 'عفواً، لا تملك صلاحية تعديل العناصر الفرعية.'}, status=403)
+
+    inst = getattr(request, 'institute', None)
+    detail = get_object_or_404(LookupDetail.objects.select_related('master'), id=detail_id, master__institute=inst)
+
+    data = _parse_request_payload(request)
+    new_name = (data.get('name') or '').strip()
+    if not new_name or len(new_name) > 250:
+        return JsonResponse({'status': 'error', 'message': 'يرجى إدخال اسم صحيح للعنصر الفرعي (بحد أقصى 250 حرفاً).'}, status=400)
+
+    if detail.master.details.filter(name__iexact=new_name).exclude(id=detail.id).exists():
+        return JsonResponse({'status': 'error', 'message': f'يوجد عنصر آخر بنفس الاسم "{new_name}" تحت "{detail.master.name}".'}, status=400)
+
+    old_name = detail.name
+    detail.name = new_name
+    detail.save(update_fields=['name', 'updated_at'])
+
+    log_activity(
+        request=request,
+        action_type=ActivityAction.UPDATE,
+        action_category=ActivityCategory.COURSES,
+        description=f"تعديل عنصر فرعي من ({old_name}) إلى ({new_name}) تحت ({detail.master.name})",
+        target_model="LookupDetail",
+        target_id=detail.id,
+        institute=inst,
+    )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': f'تم تعديل العنصر إلى "{detail.name}" بنجاح مع الحفاظ على سلامة السجلات التاريخية.',
+        'detail': {
+            'id': detail.id,
+            'master_id': detail.master_id,
+            'name': detail.name,
+            'is_active': detail.is_active,
+            'usage_count': get_detail_usage_count(detail),
+        },
+    })
+
+
+@admin_access_required
+def api_lookup_detail_toggle_view(request, detail_id):
+    """تعطيل أو تفعيل عنصر فرعي بدلاً من الحذف للحفاظ على سلامة التقارير والبيانات التاريخية."""
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'طريقة الطلب غير مدعومة.'}, status=405)
+    if not _can_manage_lookups(request.user):
+        return JsonResponse({'status': 'error', 'message': 'عفواً، لا تملك صلاحية تعطيل أو تفعيل العناصر الفرعية.'}, status=403)
+
+    inst = getattr(request, 'institute', None)
+    detail = get_object_or_404(LookupDetail.objects.select_related('master'), id=detail_id, master__institute=inst)
+
+    detail.is_active = not detail.is_active
+    detail.save(update_fields=['is_active', 'updated_at'])
+
+    state_label = 'تفعيل' if detail.is_active else 'تعطيل (أرشفة)'
+    log_activity(
+        request=request,
+        action_type=ActivityAction.STATUS_CHANGE,
+        action_category=ActivityCategory.COURSES,
+        description=f"{state_label} العنصر الفرعي ({detail.name}) التابع لـ ({detail.master.name})",
+        target_model="LookupDetail",
+        target_id=detail.id,
+        institute=inst,
+    )
+
+    return JsonResponse({
+        'status': 'success',
+        'message': f'تم {state_label} "{detail.name}" بنجاح.',
+        'detail': {
+            'id': detail.id,
+            'master_id': detail.master_id,
+            'name': detail.name,
+            'is_active': detail.is_active,
+            'usage_count': get_detail_usage_count(detail),
+        },
+    })
+
+
+@login_required
+def api_active_lookups_view(request):
+    """إرجاع القوائم المرجعية النشطة للاستخدام في نماذج النظام."""
+    inst = getattr(request, 'institute', None)
+    return JsonResponse({
+        'status': 'success',
+        'lookups': get_active_lookups_dict(institute=inst),
+    })
+
 
 
 

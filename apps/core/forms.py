@@ -664,3 +664,62 @@ class AdminLoginForm(forms.Form):
     )
 
 
+class ForcePasswordChangeForm(forms.Form):
+    """نموذج تغيير كلمة المرور الإلزامي عند تسجيل الدخول الأول"""
+    current_password = forms.CharField(
+        label='كلمة المرور الحالية (المعطاة من الإدارة)',
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control form-control-lg',
+            'placeholder': 'أدخل كلمة المرور الحالية',
+            'autocomplete': 'current-password',
+            'required': 'required',
+            'autofocus': True,
+        })
+    )
+    new_password = forms.CharField(
+        label='كلمة المرور الجديدة',
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control form-control-lg',
+            'placeholder': 'أدخل كلمة المرور الجديدة',
+            'autocomplete': 'new-password',
+            'required': 'required',
+        })
+    )
+    confirm_password = forms.CharField(
+        label='تأكيد كلمة المرور الجديدة',
+        widget=forms.PasswordInput(attrs={
+            'class': 'form-control form-control-lg',
+            'placeholder': 'أعد إدخال كلمة المرور الجديدة',
+            'autocomplete': 'new-password',
+            'required': 'required',
+        })
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean_current_password(self):
+        current_password = self.cleaned_data.get('current_password', '')
+        if not self.user.check_password(current_password):
+            raise forms.ValidationError('كلمة المرور الحالية غير صحيحة.')
+        return current_password
+
+    def clean_new_password(self):
+        new_password = self.cleaned_data.get('new_password', '')
+        current_password = self.data.get('current_password', '')
+        if new_password and current_password and new_password == current_password:
+            raise forms.ValidationError('يجب أن تكون كلمة المرور الجديدة مختلفة عن كلمة المرور المؤقتة الحالية.')
+        if new_password:
+            validate_password(new_password, user=self.user)
+        return new_password
+
+    def clean(self):
+        cleaned_data = super().clean()
+        new_password = cleaned_data.get('new_password')
+        confirm_password = cleaned_data.get('confirm_password')
+        if new_password and confirm_password and new_password != confirm_password:
+            self.add_error('confirm_password', 'كلمة المرور الجديدة وتأكيدها غير متطابقتين.')
+        return cleaned_data
+
+

@@ -335,6 +335,7 @@ class Subject(models.Model):
 class SessionTargetGroup(models.TextChoices):
     OFFICER = 'officer', 'ضباط'
     NCO = 'nco', 'ضباط صف'
+    SOLDIER = 'soldier', 'جنود'
     JOINT = 'joint', 'مشتركة'
     CIVILIAN = 'civilian', 'مدنيين'
 
@@ -689,8 +690,8 @@ class CourseEnrollment(models.Model):
         if self.trainee and self.trainee.category != TraineeCategory.CIVILIAN:
             if not self.current_rank or not self.current_rank.strip():
                 return False
-        if not self.current_unit or not self.current_unit.strip():
-            return False
+            if not self.current_unit or not self.current_unit.strip():
+                return False
         if not self.session or not self.session.course:
             return False
         if not self.session.course.name or not self.session.course.name.strip():

@@ -14,6 +14,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    {% include 'includes/theme_css.html' %}
+    <script>
+        (function(){try{var t=localStorage.getItem('system_theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-bs-theme',t);}}catch(e){}})();
+    </script>
 
     <style>
         :root {
@@ -176,6 +180,11 @@
 
             <!-- Right Controls -->
             <div class="d-flex align-items-center gap-2 flex-wrap">
+
+                <button type="button" class="btn-theme-toggle" data-theme-toggle onclick="toggleSystemTheme()" title="التبديل بين الوضع الليلي والنهاري" aria-pressed="false">
+                    <i class="bi bi-moon-stars-fill theme-toggle-icon theme-icon-moon"></i>
+                    <span class="theme-toggle-label d-none d-md-inline">الوضع الليلي</span>
+                </button>
                 
                 <!-- Quick Create Institute Button -->
                 <a href="{% url 'training:super_admin_institute_create' %}" class="btn btn-sm btn-warning fw-bold rounded-pill px-3 py-1 text-dark shadow-sm d-inline-flex align-items-center gap-1" title="إنشاء نظام معهد جديد">
@@ -258,6 +267,7 @@
             });
         });
     </script>
+    {% include 'includes/theme_js.html' %}
     {% block extra_js %}{% endblock %}
 </body>
 </html>

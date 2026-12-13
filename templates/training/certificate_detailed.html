@@ -361,8 +361,13 @@
                 </tr>
                 <tr>
                     <td>
+                        {% if enrollment.trainee.category == 'civilian' %}
+                        <span class="field-label">الفئة:</span>
+                        <strong>مدني</strong>
+                        {% else %}
                         <span class="field-label">الوحدة:</span>
                         <strong>{{ enrollment.current_unit }}</strong>
+                        {% endif %}
                     </td>
                     <td>
                         <span class="field-label">رقم الدفعة:</span>

@@ -16,6 +16,7 @@ from django.core.exceptions import PermissionDenied
 from django.views.decorators.csrf import csrf_exempt
 from django.db.models import Q, Count, Avg, Sum, Max, Min, ProtectedError
 
+from apps.core.search_utils import build_smart_search_q, normalize_search_text
 from apps.core.permissions import (
     is_super_admin_user, super_admin_required,
     is_admin_user, admin_access_required, admin_required,
@@ -71,6 +72,9 @@ def trainees_list_view(request):
                 messages.error(request, f'النمرة العسكرية "{military_num}" مسجلة مسبقاً في النظام كمعلم في هيئة التدريس! لا يجوز تكرار النمرة العسكرية بين الدارسين والمعلمين.')
             else:
                 new_trainee = form.save(commit=False)
+                if new_trainee.category == TraineeCategory.CIVILIAN:
+                    new_trainee.force = ''
+                    new_trainee.unit = ''
                 if request.institute:
                     new_trainee.institute = request.institute
                 new_trainee.save()
@@ -103,22 +107,23 @@ def trainees_list_view(request):
             inst_courses_count=Count('enrollments', filter=Q(enrollments__is_dropped=False), distinct=True)
         )
 
-    if category_filter in [TraineeCategory.OFFICER, TraineeCategory.NCO, TraineeCategory.CIVILIAN]:
+    if category_filter in [TraineeCategory.OFFICER, TraineeCategory.NCO, TraineeCategory.SOLDIER, TraineeCategory.CIVILIAN]:
         trainees = trainees.filter(category=category_filter)
 
     if search_query:
-        search_filter = (
-            Q(name__icontains=search_query) |
-            Q(military_number__icontains=search_query) |
-            Q(unit__icontains=search_query) |
-            Q(force__icontains=search_query) |
-            Q(phone__icontains=search_query) |
-            Q(residence_state__icontains=search_query) |
-            Q(residence_city__icontains=search_query) |
-            Q(residence_neighborhood__icontains=search_query)
-        )
-        if search_query.isdigit():
-            search_filter |= Q(batch=int(search_query))
+        search_filter = build_smart_search_q(search_query, [
+            'name',
+            'military_number',
+            'unit',
+            'force',
+            'phone',
+            'residence_state',
+            'residence_city',
+            'residence_neighborhood',
+        ])
+        norm_digits = normalize_search_text(search_query)
+        if norm_digits.isdigit():
+            search_filter |= Q(batch=int(norm_digits))
         trainees = trainees.filter(search_filter).distinct()
 
     base_trainees = Trainee.objects.all()
@@ -126,6 +131,7 @@ def trainees_list_view(request):
         'all': base_trainees.count(),
         'officer': base_trainees.filter(category=TraineeCategory.OFFICER).count(),
         'nco': base_trainees.filter(category=TraineeCategory.NCO).count(),
+        'soldier': base_trainees.filter(category=TraineeCategory.SOLDIER).count(),
         'civilian': base_trainees.filter(category=TraineeCategory.CIVILIAN).count(),
     }
 
@@ -137,6 +143,57 @@ def trainees_list_view(request):
         'counts': counts,
     }
     return render(request, 'training/trainees_list.html', context)
+
+
+@login_required
+def trainee_autocomplete_api(request):
+    """واجهة برمجية للإكمال التلقائي الذكي في صفحة سجل وبيانات الدارسين."""
+    if not has_permission(request.user, 'trainees', 'view'):
+        return JsonResponse({'results': []}, status=403)
+
+    q = (request.GET.get('q') or '').strip()
+    if not q:
+        return JsonResponse({'results': []})
+
+    category_filter = (request.GET.get('category') or '').strip()
+    trainees = Trainee.objects.all()
+    if getattr(request, 'institute', None):
+        trainees = trainees.filter(Q(institute=request.institute) | Q(institute__isnull=True))
+
+    if category_filter in [TraineeCategory.OFFICER, TraineeCategory.NCO, TraineeCategory.SOLDIER, TraineeCategory.CIVILIAN]:
+        trainees = trainees.filter(category=category_filter)
+
+    search_filter = build_smart_search_q(q, [
+        'name',
+        'military_number',
+        'unit',
+        'force',
+        'phone',
+    ])
+    norm_digits = normalize_search_text(q)
+    if norm_digits.isdigit():
+        search_filter |= Q(batch=int(norm_digits))
+
+    matches = list(trainees.filter(search_filter).distinct().order_by('name'))
+    if norm_digits and any(ch.isdigit() for ch in norm_digits):
+        matches.sort(key=lambda t: (
+            0 if (t.military_number or '') == norm_digits else
+            1 if (t.military_number or '').startswith(norm_digits) else
+            2 if norm_digits in (t.military_number or '') else 3,
+            t.name or '',
+        ))
+    results = []
+    for t in matches:
+        results.append({
+            'military_number': t.military_number,
+            'name': t.name,
+            'category': t.category,
+            'category_label': t.get_category_display(),
+            'unit': t.unit or '',
+            'force': t.force or '',
+            'transcript_url': reverse('training:trainee_transcript', args=[t.military_number]),
+        })
+    return JsonResponse({'results': results})
 
 
 @check_perm('trainees', 'edit')
@@ -151,7 +208,12 @@ def trainee_edit_view(request, military_number):
         form = TraineeForm(request.POST, instance=trainee)
         form.fields['military_number'].disabled = True
         if form.is_valid():
-            updated_trainee = form.save()
+            updated_trainee = form.save(commit=False)
+            if updated_trainee.category == TraineeCategory.CIVILIAN:
+                updated_trainee.force = ''
+                updated_trainee.unit = ''
+            updated_trainee.save()
+            form.save_relatives(updated_trainee)
             log_activity(
                 request=request,
                 action_type=ActivityAction.UPDATE,
@@ -240,6 +302,13 @@ def trainee_transcript_view(request, military_number):
     ).prefetch_related('grades__subject').order_by('-session__start_date')
 
     # دعم طلب البيانات عبر JSON لفتح سجل دورات الدارس مباشرة في نافذة منبثقة
+    from apps.placement_exams.models import PlacementExamCandidate, PlacementExamStatus
+    placement_attempts = trainee.placement_exam_attempts.select_related('order').filter(
+        order__status=PlacementExamStatus.APPROVED
+    ).order_by('-order__exam_date')
+    if request.institute:
+        placement_attempts = placement_attempts.filter(order__institute=request.institute)
+
     if request.headers.get('x-requested-with') == 'XMLHttpRequest' or request.GET.get('format') == 'json':
         courses_data = []
         for en in enrollments:
@@ -251,7 +320,7 @@ def trainee_transcript_view(request, military_number):
                 'start_date': en.session.start_date.strftime('%Y-%m-%d') if en.session.start_date else '',
                 'end_date': en.session.end_date.strftime('%Y-%m-%d') if en.session.end_date else '',
                 'current_rank': en.current_rank,
-                'current_unit': en.current_unit,
+                'current_unit': '' if trainee.category == TraineeCategory.CIVILIAN else en.current_unit,
                 'total_score': float(en.total_score or 0.0),
                 'total_possible': float(en.session.total_possible_score or 0.0),
                 'percentage': float(en.percentage or 0.0),
@@ -260,12 +329,24 @@ def trainee_transcript_view(request, military_number):
                 'has_complete_data': en.has_complete_data_and_grades,
                 'cert_url': reverse('training:certificate', args=[en.id]),
                 'cert_basic_url': reverse('training:certificate_detailed', args=[en.id]),
-                'movement_order_url': reverse('training:movement_order', args=[en.id]),
+                'movement_order_url': '' if trainee.category == TraineeCategory.CIVILIAN else reverse('training:movement_order', args=[en.id]),
                 'cert_advanced_url': reverse('training:certificate_detailed', args=[en.id]),
+            })
+        placement_data = []
+        for p in placement_attempts:
+            placement_data.append({
+                'id': p.id,
+                'order_code': p.order.order_code,
+                'exam_date': p.order.exam_date.strftime('%Y-%m-%d') if p.order.exam_date else '',
+                'subject': p.order.subject_name,
+                'total_score': float(p.total_score or 0.0),
+                'percentage': float(p.percentage or 0.0),
+                'grade_label': p.grade_label,
+                'is_passed': p.is_passed,
+                'sheet_url': reverse('training:placement_results_sheet', args=[p.order.id]),
             })
         cand_rank = ''
         try:
-            from apps.placement_exams.models import PlacementExamCandidate
             cand_rank = PlacementExamCandidate.objects.filter(
                 military_number_snapshot=str(trainee.military_number)
             ).exclude(rank_snapshot='').values_list('rank_snapshot', flat=True).last() or ''
@@ -278,17 +359,20 @@ def trainee_transcript_view(request, military_number):
             'name': trainee.name,
             'military_number': trainee.military_number,
             'rank': rank_display,
-            'unit': trainee.unit,
-            'force': trainee.force,
+            'unit': '' if trainee.category == TraineeCategory.CIVILIAN else trainee.unit,
+            'force': '' if trainee.category == TraineeCategory.CIVILIAN else trainee.force,
+            'category': trainee.category,
             'category_display': trainee.get_category_display(),
             'total_courses': len(courses_data),
             'full_transcript_url': reverse('training:trainee_transcript', args=[trainee.military_number]),
             'courses': courses_data,
+            'placement_exams': placement_data,
         })
 
     return render(request, 'training/trainee_transcript.html', {
         'trainee': trainee,
         'enrollments': enrollments,
+        'placement_attempts': placement_attempts,
     })
 
 
@@ -349,6 +433,9 @@ def trainee_quick_add_api(request):
     STAFF_QUALIFIED_RANKS = ['رائد', 'مقدم', 'عقيد', 'عميد', 'لواء', 'فريق', 'فريق أول']
     if category != 'officer' or rank not in STAFF_QUALIFIED_RANKS:
         staff_status = ''
+    if category == TraineeCategory.CIVILIAN:
+        force = ''
+        unit = ''
 
     institute = getattr(request, 'institute', None) or Institute.objects.first()
 

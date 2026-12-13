@@ -225,6 +225,14 @@
         ]
     };
 
+    if (window.getActiveLookups) {
+        const dbLookups = window.getActiveLookups();
+        if (dbLookups.force_unit && Object.keys(dbLookups.force_unit).length > 0) {
+            Object.keys(INSTRUCTOR_FORCE_UNITS).forEach(k => delete INSTRUCTOR_FORCE_UNITS[k]);
+            Object.assign(INSTRUCTOR_FORCE_UNITS, dbLookups.force_unit);
+        }
+    }
+
     const INITIAL_RANK = "{{ instructor.rank|escapejs }}";
     const INITIAL_UNIT = "{{ instructor.unit|default:''|escapejs }}";
 
